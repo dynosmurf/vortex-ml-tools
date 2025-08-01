@@ -1,0 +1,31 @@
+{
+  "name": "vortex-ml",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "dev": "concurrently \"pnpm --filter vortex-server dev\" \"pnpm --filter vortex-client dev\" --names \"server,client\" --prefix-colors \"blue,green\"",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "concurrently \"pnpm --filter vortex-server typecheck\" \"pnpm --filter vortex-client typecheck\" --names \"server,client\" --prefix-colors \"blue,green\"",
+    "typecheck:client": "pnpm --filter vortex-client typecheck",
+    "typecheck:server": "pnpm --filter vortex-server typecheck"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "sqlite3"
+    ],
+    "ignoredBuiltDependencies": [
+      "esbuild"
+    ]
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2",
+    "prettier": "^3.4.2"
+  }
+}
