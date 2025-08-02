@@ -4,11 +4,12 @@ import 'sqlite3';
 import { Message } from './entities/message.entity.ts';
 import { PythonCode } from './entities/python-code.entity.ts';
 import { RawDataset } from './entities/raw-dataset.entity.ts';
+import { DatasetGenerationTask } from './entities/dataset-generation-task.entity.ts';
 
 export const AppDataSource = new DataSource({
   type: 'sqlite',
-  database: 'test',
-  entities: [Message, PythonCode, RawDataset],
+  database: 'vortex-ml.db',
+  entities: [Message, PythonCode, RawDataset, DatasetGenerationTask],
   synchronize: true,
   logging: false,
 });

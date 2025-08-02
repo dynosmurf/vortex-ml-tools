@@ -9,13 +9,15 @@ const HOST = process.env.HOST || '0.0.0.0';
 try {
   // Default to the test ML project config
   const defaultConfigPath = path.join(
-    process.cwd(), 
+    process.cwd(),
     '../../python-projects/test-ml-project/vortex-ml.conf.json'
   );
-  
+
   const config = initializeConfig(defaultConfigPath);
   console.log(`🔧 Configuration loaded: ${config.project.name}`);
-  console.log(`🐍 Python environment: ${config.environment.type} at ${config.environment.path}`);
+  console.log(
+    `🐍 Python environment: ${config.environment.type} at ${config.environment.path}`
+  );
 } catch (error) {
   console.error(
     '❌ Failed to load configuration:',

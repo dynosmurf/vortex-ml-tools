@@ -149,7 +149,7 @@ export const update = async (
 
 export const execute = async (id: number) => {
   const codeRepository = AppDataSource.getRepository(PythonCode);
-  
+
   try {
     const codeEntity = await getById(id);
 
@@ -176,11 +176,14 @@ export const execute = async (id: number) => {
     } catch (executionError) {
       console.error(`🚨 Error executing Python code for ID ${id}:`);
       console.error('📝 Execution Error:', executionError);
-      
+
       // Update with error
       await codeRepository.update(id, {
         status: 'error',
-        error: executionError instanceof Error ? executionError.message : 'Unknown execution error',
+        error:
+          executionError instanceof Error
+            ? executionError.message
+            : 'Unknown execution error',
         executionTime: 0,
       });
 

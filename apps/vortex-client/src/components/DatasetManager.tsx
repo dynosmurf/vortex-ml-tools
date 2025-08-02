@@ -22,8 +22,12 @@ interface RawDataset {
 
 export const DatasetManager: React.FC = () => {
   const [datasets, setDatasets] = useState<RawDataset[]>([]);
-  const [selectedDatasetId, setSelectedDatasetId] = useState<number | null>(null);
-  const [selectedDataset, setSelectedDataset] = useState<RawDataset | null>(null);
+  const [selectedDatasetId, setSelectedDatasetId] = useState<number | null>(
+    null
+  );
+  const [selectedDataset, setSelectedDataset] = useState<RawDataset | null>(
+    null
+  );
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [script, setScript] = useState(`# Import the RawDataset class
@@ -54,7 +58,9 @@ return dataset`);
   const [isLoading, setIsLoading] = useState(false);
   const [preview, setPreview] = useState<string | object | null>(null);
   const [showPreview, setShowPreview] = useState(false);
-  const [pollingInterval, setPollingInterval] = useState<NodeJS.Timeout | null>(null);
+  const [pollingInterval, setPollingInterval] = useState<NodeJS.Timeout | null>(
+    null
+  );
   const outputRef = useRef<HTMLDivElement>(null);
 
   // Load datasets list
@@ -68,22 +74,25 @@ return dataset`);
   };
 
   // Load selected dataset
-  const loadSelectedDataset = useCallback(async (id: number) => {
-    try {
-      const dataset = await trpc.rawDatasetService.getById.query({ id });
-      if (dataset) {
-        setSelectedDataset(dataset);
-        if (!isEditing) {
-          setName(dataset.name);
-          setDescription(dataset.description);
-          setScript(dataset.script);
-          setTags(dataset.tags || []);
+  const loadSelectedDataset = useCallback(
+    async (id: number) => {
+      try {
+        const dataset = await trpc.rawDatasetService.getById.query({ id });
+        if (dataset) {
+          setSelectedDataset(dataset);
+          if (!isEditing) {
+            setName(dataset.name);
+            setDescription(dataset.description);
+            setScript(dataset.script);
+            setTags(dataset.tags || []);
+          }
         }
+      } catch (error) {
+        console.error('Failed to load dataset:', error);
       }
-    } catch (error) {
-      console.error('Failed to load dataset:', error);
-    }
-  }, [isEditing]);
+    },
+    [isEditing]
+  );
 
   // Load preview for completed datasets
   const loadPreview = async (id: number) => {
@@ -108,7 +117,7 @@ return dataset`);
   // Auto-refresh for generating datasets
   useEffect(() => {
     const hasGeneratingDatasets = datasets.some(d => d.status === 'generating');
-    
+
     if (hasGeneratingDatasets) {
       const interval = setInterval(() => {
         loadDatasets();
@@ -116,9 +125,9 @@ return dataset`);
           loadSelectedDataset(selectedDatasetId);
         }
       }, 2000); // Poll every 2 seconds
-      
+
       setPollingInterval(interval);
-      
+
       return () => {
         clearInterval(interval);
         setPollingInterval(null);
@@ -143,7 +152,9 @@ return dataset`);
     if (selectedDatasetId) {
       const loadSelected = async () => {
         try {
-          const dataset = await trpc.rawDatasetService.getById.query({ id: selectedDatasetId });
+          const dataset = await trpc.rawDatasetService.getById.query({
+            id: selectedDatasetId,
+          });
           if (dataset) {
             setSelectedDataset(dataset);
             if (!isEditing) {
@@ -250,10 +261,10 @@ return dataset`);
         setSelectedDataset({
           ...selectedDataset,
           executionOutput: null,
-          status: 'generating'
+          status: 'generating',
         });
       }
-      
+
       await trpc.rawDatasetService.execute.mutate({ id: selectedDatasetId });
       await loadSelectedDataset(selectedDatasetId);
       await loadDatasets();
@@ -286,7 +297,7 @@ return dataset`);
     const sizes = ['Bytes', 'KB', 'MB', 'GB'];
     if (bytes === 0) return '0 Bytes';
     const i = Math.floor(Math.log(bytes) / Math.log(1024));
-    return Math.round(bytes / Math.pow(1024, i) * 100) / 100 + ' ' + sizes[i];
+    return Math.round((bytes / Math.pow(1024, i)) * 100) / 100 + ' ' + sizes[i];
   };
 
   const formatExecutionTime = (time?: number | null) => {
@@ -323,7 +334,7 @@ return dataset`);
               <div className="text-sm text-gray-600 mb-2">
                 {dataset.description}
               </div>
-              
+
               {/* Tags */}
               {dataset.tags && dataset.tags.length > 0 && (
                 <div className="flex flex-wrap gap-1 mb-2">
@@ -357,7 +368,7 @@ return dataset`);
                 >
                   {dataset.status}
                 </span>
-                
+
                 <div className="text-xs text-gray-500">
                   {dataset.executionTime && (
                     <span>{formatExecutionTime(dataset.executionTime)} </span>
@@ -424,7 +435,7 @@ return dataset`);
                   Add Tag
                 </button>
               </div>
-              
+
               {tags.length > 0 && (
                 <div className="flex flex-wrap gap-2">
                   {tags.map(tag => (
@@ -458,7 +469,7 @@ return dataset`);
                     ? 'Update'
                     : 'Save'}
               </button>
-              
+
               <button
                 onClick={handleExecute}
                 disabled={
@@ -481,7 +492,7 @@ return dataset`);
                   Preview Data
                 </button>
               )}
-              
+
               {selectedDatasetId && (
                 <button
                   onClick={handleDelete}
@@ -503,7 +514,8 @@ return dataset`);
               Dataset Generation Script
             </h3>
             <div className="text-xs text-gray-500 mb-2">
-              Your script must return a RawDataset instance. Import it from vortex_dataset.
+              Your script must return a RawDataset instance. Import it from
+              vortex_dataset.
             </div>
             <textarea
               value={script}
@@ -522,67 +534,91 @@ return dataset`);
               <h3 className="text-sm font-medium text-gray-700">Results</h3>
               {selectedDataset?.executionTime && (
                 <span className="text-sm text-gray-500">
-                  Generated in {formatExecutionTime(selectedDataset.executionTime)}
+                  Generated in{' '}
+                  {formatExecutionTime(selectedDataset.executionTime)}
                 </span>
               )}
             </div>
 
             {selectedDataset?.status === 'generating' && (
-              <div className="text-yellow-600 mb-4">🔄 Generating dataset...</div>
-            )}
-
-            {/* Real-time execution output */}
-            {selectedDataset && (selectedDataset.status === 'generating' || selectedDataset.executionOutput) && (
-              <div className="mb-4">
-                <h4 className="text-sm font-medium text-blue-700 mb-1">
-                  Execution Output:
-                </h4>
-                <div 
-                  ref={outputRef}
-                  className="bg-black text-green-400 p-3 border rounded text-xs font-mono whitespace-pre-wrap max-h-64 overflow-y-auto"
-                >
-                  {selectedDataset.executionOutput || 'Starting execution...'}
-                  {selectedDataset.status === 'generating' && (
-                    <span className="animate-pulse">█</span>
-                  )}
-                </div>
+              <div className="text-yellow-600 mb-4">
+                🔄 Generating dataset...
               </div>
             )}
 
+            {/* Real-time execution output */}
+            {selectedDataset &&
+              (selectedDataset.status === 'generating' ||
+                selectedDataset.executionOutput) && (
+                <div className="mb-4">
+                  <h4 className="text-sm font-medium text-blue-700 mb-1">
+                    Execution Output:
+                  </h4>
+                  <div
+                    ref={outputRef}
+                    className="bg-black text-green-400 p-3 border rounded text-xs font-mono whitespace-pre-wrap max-h-64 overflow-y-auto"
+                  >
+                    {selectedDataset.executionOutput || 'Starting execution...'}
+                    {selectedDataset.status === 'generating' && (
+                      <span className="animate-pulse">█</span>
+                    )}
+                  </div>
+                </div>
+              )}
+
             {selectedDataset?.error && (
               <div className="mb-4">
-                <h4 className="text-sm font-medium text-red-700 mb-1">Error:</h4>
+                <h4 className="text-sm font-medium text-red-700 mb-1">
+                  Error:
+                </h4>
                 <pre className="bg-red-50 p-3 border border-red-200 rounded text-sm font-mono whitespace-pre-wrap text-red-800">
                   {selectedDataset.error}
                 </pre>
               </div>
             )}
 
-            {selectedDataset?.status === 'completed' && selectedDataset.metadata && (
-              <div className="mb-4">
-                <h4 className="text-sm font-medium text-green-700 mb-1">
-                  Dataset Info:
-                </h4>
-                <div className="bg-white p-3 border rounded text-sm space-y-1">
-                  <div><strong>Format:</strong> {selectedDataset.format}</div>
-                  <div><strong>Shape:</strong> {String(selectedDataset.metadata.shape || 'unknown')}</div>
-                  <div><strong>Memory:</strong> {String(selectedDataset.metadata.memory_usage || 'unknown')}</div>
-                  <div><strong>File Size:</strong> {formatFileSize(selectedDataset.fileSize)}</div>
-                  {selectedDataset.schema && Object.keys(selectedDataset.schema).length > 0 && (
-                    <div className="mt-2">
-                      <strong>Schema:</strong>
-                      <div className="ml-2 mt-1">
-                        {Object.entries(selectedDataset.schema).map(([col, type]) => (
-                          <div key={col} className="text-xs">
-                            {col}: {type}
-                          </div>
-                        ))}
-                      </div>
+            {selectedDataset?.status === 'completed' &&
+              selectedDataset.metadata && (
+                <div className="mb-4">
+                  <h4 className="text-sm font-medium text-green-700 mb-1">
+                    Dataset Info:
+                  </h4>
+                  <div className="bg-white p-3 border rounded text-sm space-y-1">
+                    <div>
+                      <strong>Format:</strong> {selectedDataset.format}
                     </div>
-                  )}
+                    <div>
+                      <strong>Shape:</strong>{' '}
+                      {String(selectedDataset.metadata.shape || 'unknown')}
+                    </div>
+                    <div>
+                      <strong>Memory:</strong>{' '}
+                      {String(
+                        selectedDataset.metadata.memory_usage || 'unknown'
+                      )}
+                    </div>
+                    <div>
+                      <strong>File Size:</strong>{' '}
+                      {formatFileSize(selectedDataset.fileSize)}
+                    </div>
+                    {selectedDataset.schema &&
+                      Object.keys(selectedDataset.schema).length > 0 && (
+                        <div className="mt-2">
+                          <strong>Schema:</strong>
+                          <div className="ml-2 mt-1">
+                            {Object.entries(selectedDataset.schema).map(
+                              ([col, type]) => (
+                                <div key={col} className="text-xs">
+                                  {col}: {type}
+                                </div>
+                              )
+                            )}
+                          </div>
+                        </div>
+                      )}
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
 
             {showPreview && preview && (
               <div className="mb-4">
@@ -590,14 +626,17 @@ return dataset`);
                   Data Preview:
                 </h4>
                 <pre className="bg-white p-3 border rounded text-xs font-mono whitespace-pre-wrap max-h-64 overflow-y-auto">
-                  {typeof preview === 'string' ? preview : JSON.stringify(preview, null, 2)}
+                  {typeof preview === 'string'
+                    ? preview
+                    : JSON.stringify(preview, null, 2)}
                 </pre>
               </div>
             )}
 
             {!selectedDataset && (
               <div className="text-gray-500 text-sm">
-                Select a dataset from the sidebar or create a new one to see results here.
+                Select a dataset from the sidebar or create a new one to see
+                results here.
               </div>
             )}
           </div>

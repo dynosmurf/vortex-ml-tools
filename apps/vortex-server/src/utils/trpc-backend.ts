@@ -23,7 +23,7 @@ export const t = initTRPC.context<Context>().create({
         console.error('🔍 Stack:', error.cause?.stack || error.stack);
       }
     }
-    
+
     return shape;
   },
 });

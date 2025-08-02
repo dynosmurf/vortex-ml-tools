@@ -45,10 +45,10 @@ app.use((error: Error, req: Request, res: Response, next: NextFunction) => {
   console.error('🔧 Method:', req.method);
   console.error('📝 Error:', error.message);
   console.error('🔍 Stack:', error.stack);
-  
+
   // Don't send error details in production
   const isDevelopment = process.env.NODE_ENV !== 'production';
-  
+
   res.status(500).json({
     error: 'Internal Server Error',
     message: isDevelopment ? error.message : 'Something went wrong',
@@ -64,7 +64,7 @@ process.on('unhandledRejection', (reason, promise) => {
 });
 
 // Handle uncaught exceptions
-process.on('uncaughtException', (error) => {
+process.on('uncaughtException', error => {
   console.error('🚨 Uncaught Exception:');
   console.error('📝 Error:', error.message);
   console.error('🔍 Stack:', error.stack);
