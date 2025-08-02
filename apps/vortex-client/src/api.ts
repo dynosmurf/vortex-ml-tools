@@ -4,7 +4,6 @@
 import { createTRPCClient, httpLink } from '@trpc/client';
 
 import { QueryClient } from '@tanstack/react-query';
-import { createTRPCOptionsProxy } from '@trpc/tanstack-react-query';
 import superjson from 'superjson';
 
 /**
@@ -61,20 +60,13 @@ export const getTokens = (): Tokens | undefined => {
 export const trpcClient = createTRPCClient<AppRouter>({
   links: [
     httpLink({
-      url: 'http://192.168.1.9:5173/trpc',
+      url: 'http://localhost:3000/trpc',
       transformer: superjson,
-      headers() {
-        return {
-          Authorization: getTokens()?.accessToken,
-        };
-      },
     }),
   ],
 });
 
 export const queryClient = new QueryClient();
 
-export const trpc = createTRPCOptionsProxy<AppRouter>({
-  client: trpcClient,
-  queryClient,
-});
+// Export the client for direct usage
+export const trpc = trpcClient;

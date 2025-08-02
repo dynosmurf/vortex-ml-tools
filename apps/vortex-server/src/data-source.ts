@@ -2,11 +2,12 @@ import 'reflect-metadata';
 import { DataSource } from 'typeorm';
 import 'sqlite3';
 import { Message } from './entities/message.entity.ts';
+import { PythonCode } from './entities/python-code.entity.ts';
 
 export const AppDataSource = new DataSource({
   type: 'sqlite',
   database: 'test',
-  entities: [Message],
+  entities: [Message, PythonCode],
   synchronize: true,
   logging: false,
 });

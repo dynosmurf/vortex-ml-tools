@@ -1,0 +1,265 @@
+import { spawn } from 'child_process';
+import { z } from 'zod';
+import { AppDataSource } from '../data-source.ts';
+import { PythonCode } from '../entities/python-code.entity.ts';
+import { publicProcedure } from '../utils/trpc.ts';
+
+export interface ExecutionResult {
+  output: string;
+  error: string;
+  executionTime: number;
+  status: 'completed' | 'error';
+}
+
+export const executePythonCode = async (code: string, timeout = 30000): Promise<ExecutionResult> => {
+  return new Promise((resolve) => {
+    const startTime = Date.now();
+    let output = '';
+    let error = '';
+
+    // Use the virtual environment's Python executable
+    const venvPythonPath = '/Users/dynosmurf/Projects/vortex-ml/python-projects/test-ml-project/venv/bin/python';
+    
+    // Create Python process using virtual environment
+    const pythonProcess = spawn(venvPythonPath, ['-c', code], {
+      stdio: ['pipe', 'pipe', 'pipe'],
+      timeout,
+    });
+
+    // Collect stdout
+    pythonProcess.stdout.on('data', (data) => {
+      output += data.toString();
+    });
+
+    // Collect stderr
+    pythonProcess.stderr.on('data', (data) => {
+      error += data.toString();
+    });
+
+    // Handle process completion
+    pythonProcess.on('close', (code) => {
+      const executionTime = (Date.now() - startTime) / 1000;
+      
+      resolve({
+        output: output.trim(),
+        error: error.trim(),
+        executionTime,
+        status: code === 0 ? 'completed' : 'error',
+      });
+    });
+
+    // Handle process error
+    pythonProcess.on('error', (err) => {
+      const executionTime = (Date.now() - startTime) / 1000;
+      
+      resolve({
+        output: output.trim(),
+        error: `Process error: ${err.message}`,
+        executionTime,
+        status: 'error',
+      });
+    });
+
+    // Handle timeout
+    setTimeout(() => {
+      if (!pythonProcess.killed) {
+        pythonProcess.kill();
+        const executionTime = (Date.now() - startTime) / 1000;
+        
+        resolve({
+          output: output.trim(),
+          error: 'Execution timeout (30 seconds)',
+          executionTime,
+          status: 'error',
+        });
+      }
+    }, timeout);
+  });
+};
+
+// Service functions
+export const list = async () => {
+  const codeRepository = AppDataSource.getRepository(PythonCode);
+  const codeList = await codeRepository.find({
+    order: { updatedAt: 'DESC' },
+  });
+  console.log("???", codeList)
+  return codeList;
+};
+
+export const getById = async (id: number) => {
+  const codeRepository = AppDataSource.getRepository(PythonCode);
+  const code = await codeRepository.findOne({ where: { id } });
+  if (!code) {
+    throw new Error('Code not found');
+  }
+  return code;
+};
+
+export const create = async (data: { name: string; code: string; description?: string }) => {
+  const codeRepository = AppDataSource.getRepository(PythonCode);
+  const newCode = codeRepository.create(data);
+  return await codeRepository.save(newCode);
+};
+
+export const update = async (id: number, data: { name?: string; code?: string; description?: string }) => {
+  const codeRepository = AppDataSource.getRepository(PythonCode);
+  await codeRepository.update(id, data);
+  return await getById(id);
+};
+
+export const execute = async (id: number) => {
+  const codeRepository = AppDataSource.getRepository(PythonCode);
+  const codeEntity = await getById(id);
+
+  // Update status to running
+  await codeRepository.update(id, { 
+    status: 'running', 
+    output: undefined, 
+    error: undefined 
+  });
+
+  try {
+    // Execute the Python code
+    const result = await executePythonCode(codeEntity.code);
+
+    // Update with results
+    await codeRepository.update(id, {
+      status: result.status,
+      output: result.output,
+      error: result.error,
+      executionTime: result.executionTime,
+    });
+
+    return await getById(id);
+  } catch (error) {
+    // Update with error
+    await codeRepository.update(id, {
+      status: 'error',
+      error: error instanceof Error ? error.message : 'Unknown error',
+      executionTime: 0,
+    });
+
+    return await getById(id);
+  }
+};
+
+export const deleteCode = async (id: number) => {
+  const codeRepository = AppDataSource.getRepository(PythonCode);
+  const result = await codeRepository.delete(id);
+  return result.affected === 1;
+};
+
+// tRPC procedures
+export const pythonCodeService = {
+  list: publicProcedure
+    .output(
+      z.array(
+        z.object({
+          id: z.number(),
+          name: z.string(),
+          code: z.string(),
+          description: z.string().nullable().optional(),
+          status: z.enum(['running', 'completed', 'error', 'stopped']),
+          output: z.string().nullable().optional(),
+          error: z.string().nullable().optional(),
+          executionTime: z.number().nullable().optional(),
+          createdAt: z.date(),
+          updatedAt: z.date(),
+        })
+      )
+    )
+    .query(list),
+
+  getById: publicProcedure
+    .input(z.object({ id: z.number() }))
+    .output(
+      z.object({
+        id: z.number(),
+        name: z.string(),
+        code: z.string(),
+        description: z.string().nullable().optional(),
+        status: z.enum(['running', 'completed', 'error', 'stopped']),
+        output: z.string().nullable().optional(),
+        error: z.string().nullable().optional(),
+        executionTime: z.number().nullable().optional(),
+        createdAt: z.date(),
+        updatedAt: z.date(),
+      })
+    )
+    .query(async ({ input }) => getById(input.id)),
+
+  create: publicProcedure
+    .input(
+      z.object({
+        name: z.string().min(1),
+        code: z.string().min(1),
+        description: z.string().optional(),
+      })
+    )
+    .output(
+      z.object({
+        id: z.number(),
+        name: z.string(),
+        code: z.string(),
+        description: z.string().nullable().optional(),
+        status: z.enum(['running', 'completed', 'error', 'stopped']),
+        output: z.string().nullable().optional(),
+        error: z.string().nullable().optional(),
+        executionTime: z.number().nullable().optional(),
+        createdAt: z.date(),
+        updatedAt: z.date(),
+      })
+    )
+    .mutation(async ({ input }) => create(input)),
+
+  update: publicProcedure
+    .input(
+      z.object({
+        id: z.number(),
+        name: z.string().optional(),
+        code: z.string().optional(),
+        description: z.string().optional(),
+      })
+    )
+    .output(
+      z.object({
+        id: z.number(),
+        name: z.string(),
+        code: z.string(),
+        description: z.string().nullable().optional(),
+        status: z.enum(['running', 'completed', 'error', 'stopped']),
+        output: z.string().nullable().optional(),
+        error: z.string().nullable().optional(),
+        executionTime: z.number().nullable().optional(),
+        createdAt: z.date(),
+        updatedAt: z.date(),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const { id, ...data } = input;
+      return update(id, data);
+    }),
+
+  execute: publicProcedure
+    .input(z.object({ id: z.number() }))
+    .output(
+      z.object({
+        id: z.number(),
+        name: z.string(),
+        code: z.string(),
+        description: z.string().nullable().optional(),
+        status: z.enum(['running', 'completed', 'error', 'stopped']),
+        output: z.string().nullable().optional(),
+        error: z.string().nullable().optional(),
+        executionTime: z.number().nullable().optional(),
+        createdAt: z.date(),
+        updatedAt: z.date(),
+      })
+    )
+    .mutation(async ({ input }) => execute(input.id)),
+
+  delete: publicProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => deleteCode(input.id)),
+};

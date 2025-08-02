@@ -1,6 +1,5 @@
 import superjson from 'superjson';
 import { t } from './trpc-backend.ts';
-import { isAuthed } from './trpc-middleware.ts';
 
 /**
  * If you need to add transformers for special data types like `Temporal.Instant` or `Temporal.Date`, `Decimal.js`, etc you can do so here.
@@ -15,5 +14,3 @@ export const transformer = superjson;
  */
 export const router = t.router;
 export const publicProcedure = t.procedure;
-
-export const protectedProcedure = t.procedure.use(isAuthed);
