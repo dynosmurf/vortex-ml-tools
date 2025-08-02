@@ -5,6 +5,7 @@
   "scripts": {
     "build": "tsc",
     "dev": "nodemon --exec ts-node -- src/index.ts",
+    "dev:config": "nodemon --exec ts-node -- src/index.ts",
     "test-dev": "start-server-and-test 'ts-node src/server' 3000 'ts-node src/client'",
     "test-start": "start-server-and-test 'node dist/server' 3000 'node dist/client'",
     "typecheck": "tsc --noEmit"

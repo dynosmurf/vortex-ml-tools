@@ -32,6 +32,9 @@ yarn.lock
 # Uploads
 uploads/
 
+# Python projects - managed separately
+python-projects/
+
 # OS files
 .DS_Store
 Thumbs.db

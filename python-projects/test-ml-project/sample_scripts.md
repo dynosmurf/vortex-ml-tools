@@ -1,6 +1,7 @@
 # MLOps Platform Sample Scripts
 
 ## Script 1: Virtual Environment Test
+
 ```python
 import pandas as pd
 import numpy as np
@@ -11,6 +12,7 @@ print("✅ Virtual environment working correctly!")
 ```
 
 ## Script 2: Data Analysis with Pandas
+
 ```python
 import pandas as pd
 import numpy as np
@@ -35,6 +37,7 @@ print(df.describe())
 ```
 
 ## Script 3: Machine Learning Classification
+
 ```python
 import numpy as np
 import pandas as pd
@@ -44,7 +47,7 @@ from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import accuracy_score, classification_report
 
 # Generate sample dataset
-X, y = make_classification(n_samples=1000, n_features=20, n_informative=10, 
+X, y = make_classification(n_samples=1000, n_features=20, n_informative=10,
                           n_redundant=10, n_clusters_per_class=1, random_state=42)
 
 print("Dataset generated successfully!")
@@ -77,6 +80,7 @@ print(feature_importance.head())
 ```
 
 ## Script 4: Data Visualization Setup
+
 ```python
 import matplotlib.pyplot as plt
 import seaborn as sns
@@ -104,6 +108,7 @@ print("Available plotting libraries: matplotlib, seaborn")
 ```
 
 ## Script 5: Advanced Analysis
+
 ```python
 import numpy as np
 import pandas as pd

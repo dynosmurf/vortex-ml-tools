@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { AppDataSource } from '../data-source.ts';
 import { PythonCode } from '../entities/python-code.entity.ts';
 import { publicProcedure } from '../utils/trpc.ts';
+import { configService } from './config.service.ts';
 
 export interface ExecutionResult {
   output: string;
@@ -11,35 +12,40 @@ export interface ExecutionResult {
   status: 'completed' | 'error';
 }
 
-export const executePythonCode = async (code: string, timeout = 30000): Promise<ExecutionResult> => {
-  return new Promise((resolve) => {
+export const executePythonCode = async (
+  code: string,
+  timeout?: number
+): Promise<ExecutionResult> => {
+  return new Promise(resolve => {
     const startTime = Date.now();
     let output = '';
     let error = '';
 
-    // Use the virtual environment's Python executable
-    const venvPythonPath = '/Users/dynosmurf/Projects/vortex-ml/python-projects/test-ml-project/venv/bin/python';
-    
-    // Create Python process using virtual environment
-    const pythonProcess = spawn(venvPythonPath, ['-c', code], {
+    // Get Python executable from configuration
+    const pythonExecutable = configService.getPythonExecutable();
+    const executionTimeout = timeout || configService.getExecutionTimeout();
+
+    // Create Python process using configured executable
+    const pythonProcess = spawn(pythonExecutable, ['-c', code], {
       stdio: ['pipe', 'pipe', 'pipe'],
-      timeout,
+      timeout: executionTimeout,
+      cwd: configService.getWorkingDirectory(),
     });
 
     // Collect stdout
-    pythonProcess.stdout.on('data', (data) => {
+    pythonProcess.stdout.on('data', data => {
       output += data.toString();
     });
 
     // Collect stderr
-    pythonProcess.stderr.on('data', (data) => {
+    pythonProcess.stderr.on('data', data => {
       error += data.toString();
     });
 
     // Handle process completion
-    pythonProcess.on('close', (code) => {
+    pythonProcess.on('close', code => {
       const executionTime = (Date.now() - startTime) / 1000;
-      
+
       resolve({
         output: output.trim(),
         error: error.trim(),
@@ -49,9 +55,9 @@ export const executePythonCode = async (code: string, timeout = 30000): Promise<
     });
 
     // Handle process error
-    pythonProcess.on('error', (err) => {
+    pythonProcess.on('error', err => {
       const executionTime = (Date.now() - startTime) / 1000;
-      
+
       resolve({
         output: output.trim(),
         error: `Process error: ${err.message}`,
@@ -65,15 +71,15 @@ export const executePythonCode = async (code: string, timeout = 30000): Promise<
       if (!pythonProcess.killed) {
         pythonProcess.kill();
         const executionTime = (Date.now() - startTime) / 1000;
-        
+
         resolve({
           output: output.trim(),
-          error: 'Execution timeout (30 seconds)',
+          error: `Execution timeout (${executionTimeout / 1000} seconds)`,
           executionTime,
           status: 'error',
         });
       }
-    }, timeout);
+    }, executionTimeout);
   });
 };
 
@@ -83,7 +89,7 @@ export const list = async () => {
   const codeList = await codeRepository.find({
     order: { updatedAt: 'DESC' },
   });
-  console.log("???", codeList)
+  console.log('???', codeList);
   return codeList;
 };
 
@@ -96,13 +102,20 @@ export const getById = async (id: number) => {
   return code;
 };
 
-export const create = async (data: { name: string; code: string; description?: string }) => {
+export const create = async (data: {
+  name: string;
+  code: string;
+  description?: string;
+}) => {
   const codeRepository = AppDataSource.getRepository(PythonCode);
   const newCode = codeRepository.create(data);
   return await codeRepository.save(newCode);
 };
 
-export const update = async (id: number, data: { name?: string; code?: string; description?: string }) => {
+export const update = async (
+  id: number,
+  data: { name?: string; code?: string; description?: string }
+) => {
   const codeRepository = AppDataSource.getRepository(PythonCode);
   await codeRepository.update(id, data);
   return await getById(id);
@@ -113,10 +126,10 @@ export const execute = async (id: number) => {
   const codeEntity = await getById(id);
 
   // Update status to running
-  await codeRepository.update(id, { 
-    status: 'running', 
-    output: undefined, 
-    error: undefined 
+  await codeRepository.update(id, {
+    status: 'running',
+    output: undefined,
+    error: undefined,
   });
 
   try {

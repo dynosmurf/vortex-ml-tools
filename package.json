@@ -6,6 +6,7 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "dev": "concurrently \"pnpm --filter vortex-server dev\" \"pnpm --filter vortex-client dev\" --names \"server,client\" --prefix-colors \"blue,green\"",
+    "dev:config": "concurrently \"VORTEX_CONFIG_PATH=${VORTEX_CONFIG_PATH} pnpm --filter vortex-server dev:config\" \"pnpm --filter vortex-client dev\" --names \"server,client\" --prefix-colors \"blue,green\"",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "concurrently \"pnpm --filter vortex-server typecheck\" \"pnpm --filter vortex-client typecheck\" --names \"server,client\" --prefix-colors \"blue,green\"",

@@ -5,8 +5,9 @@ This directory contains a Python virtual environment configured with machine lea
 ## Virtual Environment Setup
 
 The virtual environment is located at:
+
 ```
-/Users/dynosmurf/Projects/vortex-ml/python-projects/test-ml-project/venv/
+./test-ml-project/venv/
 ```
 
 ## Installed Packages
@@ -27,8 +28,10 @@ The Vortex MLOps platform has been configured to execute Python code using this 
 ### Key Configuration
 
 The platform's Python execution service (`python-code.service.ts`) has been updated to use:
+
 ```typescript
-const venvPythonPath = '/Users/dynosmurf/Projects/vortex-ml/python-projects/test-ml-project/venv/bin/python';
+const venvPythonPath =
+  './venv/bin/python';
 ```
 
 ## Sample Scripts
