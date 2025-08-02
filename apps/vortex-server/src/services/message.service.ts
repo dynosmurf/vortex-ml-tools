@@ -4,9 +4,15 @@ import { Message } from '../entities/message.entity.ts';
 import { publicProcedure } from '../utils/trpc.ts';
 
 export const list = async () => {
-  const messageRepository = AppDataSource.getRepository(Message);
-  const messageList = await messageRepository.find();
-  return messageList;
+  try {
+    const messageRepository = AppDataSource.getRepository(Message);
+    const messageList = await messageRepository.find();
+    return messageList;
+  } catch (error) {
+    console.error('🚨 Error in message.service.list:');
+    console.error('📝 Error:', error);
+    throw error;
+  }
 };
 
 export const messageService = {

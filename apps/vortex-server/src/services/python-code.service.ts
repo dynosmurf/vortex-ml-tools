@@ -85,21 +85,33 @@ export const executePythonCode = async (
 
 // Service functions
 export const list = async () => {
-  const codeRepository = AppDataSource.getRepository(PythonCode);
-  const codeList = await codeRepository.find({
-    order: { updatedAt: 'DESC' },
-  });
-  console.log('???', codeList);
-  return codeList;
+  try {
+    const codeRepository = AppDataSource.getRepository(PythonCode);
+    const codeList = await codeRepository.find({
+      order: { updatedAt: 'DESC' },
+    });
+    console.log('???', codeList);
+    return codeList;
+  } catch (error) {
+    console.error('🚨 Error in python-code.service.list:');
+    console.error('📝 Error:', error);
+    throw error;
+  }
 };
 
 export const getById = async (id: number) => {
-  const codeRepository = AppDataSource.getRepository(PythonCode);
-  const code = await codeRepository.findOne({ where: { id } });
-  if (!code) {
-    throw new Error('Code not found');
+  try {
+    const codeRepository = AppDataSource.getRepository(PythonCode);
+    const code = await codeRepository.findOne({ where: { id } });
+    if (!code) {
+      throw new Error('Code not found');
+    }
+    return code;
+  } catch (error) {
+    console.error(`🚨 Error in python-code.service.getById(${id}):`);
+    console.error('📝 Error:', error);
+    throw error;
   }
-  return code;
 };
 
 export const create = async (data: {
@@ -107,60 +119,90 @@ export const create = async (data: {
   code: string;
   description?: string;
 }) => {
-  const codeRepository = AppDataSource.getRepository(PythonCode);
-  const newCode = codeRepository.create(data);
-  return await codeRepository.save(newCode);
+  try {
+    const codeRepository = AppDataSource.getRepository(PythonCode);
+    const newCode = codeRepository.create(data);
+    return await codeRepository.save(newCode);
+  } catch (error) {
+    console.error('🚨 Error in python-code.service.create:');
+    console.error('📝 Error:', error);
+    console.error('📊 Data:', data);
+    throw error;
+  }
 };
 
 export const update = async (
   id: number,
   data: { name?: string; code?: string; description?: string }
 ) => {
-  const codeRepository = AppDataSource.getRepository(PythonCode);
-  await codeRepository.update(id, data);
-  return await getById(id);
+  try {
+    const codeRepository = AppDataSource.getRepository(PythonCode);
+    await codeRepository.update(id, data);
+    return await getById(id);
+  } catch (error) {
+    console.error(`🚨 Error in python-code.service.update(${id}):`);
+    console.error('📝 Error:', error);
+    console.error('📊 Data:', data);
+    throw error;
+  }
 };
 
 export const execute = async (id: number) => {
   const codeRepository = AppDataSource.getRepository(PythonCode);
-  const codeEntity = await getById(id);
-
-  // Update status to running
-  await codeRepository.update(id, {
-    status: 'running',
-    output: undefined,
-    error: undefined,
-  });
-
+  
   try {
-    // Execute the Python code
-    const result = await executePythonCode(codeEntity.code);
+    const codeEntity = await getById(id);
 
-    // Update with results
+    // Update status to running
     await codeRepository.update(id, {
-      status: result.status,
-      output: result.output,
-      error: result.error,
-      executionTime: result.executionTime,
+      status: 'running',
+      output: undefined,
+      error: undefined,
     });
 
-    return await getById(id);
+    try {
+      // Execute the Python code
+      const result = await executePythonCode(codeEntity.code);
+
+      // Update with results
+      await codeRepository.update(id, {
+        status: result.status,
+        output: result.output,
+        error: result.error,
+        executionTime: result.executionTime,
+      });
+
+      return await getById(id);
+    } catch (executionError) {
+      console.error(`🚨 Error executing Python code for ID ${id}:`);
+      console.error('📝 Execution Error:', executionError);
+      
+      // Update with error
+      await codeRepository.update(id, {
+        status: 'error',
+        error: executionError instanceof Error ? executionError.message : 'Unknown execution error',
+        executionTime: 0,
+      });
+
+      return await getById(id);
+    }
   } catch (error) {
-    // Update with error
-    await codeRepository.update(id, {
-      status: 'error',
-      error: error instanceof Error ? error.message : 'Unknown error',
-      executionTime: 0,
-    });
-
-    return await getById(id);
+    console.error(`🚨 Error in python-code.service.execute(${id}):`);
+    console.error('📝 Error:', error);
+    throw error;
   }
 };
 
 export const deleteCode = async (id: number) => {
-  const codeRepository = AppDataSource.getRepository(PythonCode);
-  const result = await codeRepository.delete(id);
-  return result.affected === 1;
+  try {
+    const codeRepository = AppDataSource.getRepository(PythonCode);
+    const result = await codeRepository.delete(id);
+    return result.affected === 1;
+  } catch (error) {
+    console.error(`🚨 Error in python-code.service.deleteCode(${id}):`);
+    console.error('📝 Error:', error);
+    throw error;
+  }
 };
 
 // tRPC procedures

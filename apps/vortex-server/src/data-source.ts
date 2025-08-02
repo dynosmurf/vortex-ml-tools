@@ -3,11 +3,12 @@ import { DataSource } from 'typeorm';
 import 'sqlite3';
 import { Message } from './entities/message.entity.ts';
 import { PythonCode } from './entities/python-code.entity.ts';
+import { RawDataset } from './entities/raw-dataset.entity.ts';
 
 export const AppDataSource = new DataSource({
   type: 'sqlite',
   database: 'test',
-  entities: [Message, PythonCode],
+  entities: [Message, PythonCode, RawDataset],
   synchronize: true,
   logging: false,
 });
