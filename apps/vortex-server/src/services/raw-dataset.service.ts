@@ -1,8 +1,6 @@
 import { AppDataSource } from '../data-source';
 import { RawDataset } from '../entities/raw-dataset.entity';
-import { DatasetGenerationTask } from '../entities/dataset-generation-task.entity';
-import { FeatureTask } from '../entities/feature-task.entity';
-import { FinalizeTask } from '../entities/finalize-task.entity';
+import { DatasetTask } from '../entities/dataset-task.entity';
 import { promises as fs } from 'fs';
 import { z } from 'zod';
 import { publicProcedure } from '../utils/trpc';
@@ -12,34 +10,21 @@ export class RawDatasetService {
 
   private async loadSourceTask(dataset: RawDataset): Promise<void> {
     try {
-      if (!dataset.sourceTaskId || !dataset.sourceType) {
+      if (!dataset.sourceTaskId) {
         return;
       }
 
-      let sourceTask;
-      switch (dataset.sourceType) {
-        case 'generation':
-          sourceTask = await AppDataSource.getRepository(
-            DatasetGenerationTask
-          ).findOne({
-            where: { id: dataset.sourceTaskId },
-          });
-          break;
-        case 'feature':
-          sourceTask = await AppDataSource.getRepository(FeatureTask).findOne({
-            where: { id: dataset.sourceTaskId },
-          });
-          break;
-        case 'finalize':
-          sourceTask = await AppDataSource.getRepository(FinalizeTask).findOne({
-            where: { id: dataset.sourceTaskId },
-          });
-          break;
-      }
-
-      // Assign the loaded task to the sourceTask property
+      const sourceTask = await AppDataSource.getRepository(DatasetTask).findOne({
+        where: { id: dataset.sourceTaskId },
+      });
+      
       if (sourceTask) {
-        (dataset as any).sourceTask = sourceTask;
+        // Assign basic task info for display purposes
+        (dataset as any).sourceTask = {
+          id: sourceTask.id,
+          name: sourceTask.name,
+          version: sourceTask.version,
+        };
       }
     } catch (error) {
       console.error(
@@ -68,32 +53,6 @@ export class RawDatasetService {
     }
   }
 
-  async findBySourceType(
-    sourceType: 'generation' | 'feature' | 'finalize'
-  ): Promise<RawDataset[]> {
-    try {
-      console.log(
-        `[RawDatasetService] Finding datasets by sourceType: ${sourceType}`
-      );
-      const datasets = await this.repository.find({
-        where: { sourceType },
-        order: { createdAt: 'DESC' },
-      });
-
-      // Load source tasks dynamically
-      for (const dataset of datasets) {
-        await this.loadSourceTask(dataset);
-      }
-
-      return datasets;
-    } catch (error) {
-      console.error(
-        `[RawDatasetService] Error in findBySourceType for sourceType ${sourceType}:`,
-        error
-      );
-      throw error;
-    }
-  }
 
   async findById(id: number): Promise<RawDataset | null> {
     try {
@@ -119,11 +78,17 @@ export class RawDatasetService {
   async findByTaskId(taskId: number): Promise<RawDataset[]> {
     try {
       console.log(`[RawDatasetService] Finding datasets by task id: ${taskId}`);
-      return await this.repository.find({
+      const datasets = await this.repository.find({
         where: { sourceTaskId: taskId },
         order: { createdAt: 'DESC' },
-        relations: ['sourceTask'],
       });
+
+      // Load source tasks dynamically
+      for (const dataset of datasets) {
+        await this.loadSourceTask(dataset);
+      }
+
+      return datasets;
     } catch (error) {
       console.error(
         `[RawDatasetService] Error in findByTaskId for taskId ${taskId}:`,
@@ -219,7 +184,7 @@ export const rawDatasetServiceTrpc = {
           id: z.number(),
           name: z.string(),
           description: z.string(),
-          tags: z.array(z.string()),
+          tags: z.array(z.string()).nullable(),
           status: z.enum(['completed', 'error']),
           error: z.string().nullable(),
           metadata: z.record(z.any()).nullable(),
@@ -229,9 +194,7 @@ export const rawDatasetServiceTrpc = {
           executionTime: z.number().nullable(),
           fileSize: z.number().nullable(),
           sourceTaskId: z.number(),
-          sourceType: z
-            .enum(['generation', 'feature', 'finalize'])
-            .default('generation'),
+
           version: z.number(),
           previousDatasetId: z.number().nullable(),
           sourceTask: z
@@ -248,47 +211,6 @@ export const rawDatasetServiceTrpc = {
     )
     .query(() => rawDatasetService.findAll()),
 
-  listBySourceType: publicProcedure
-    .input(
-      z.object({ sourceType: z.enum(['generation', 'feature', 'finalize']) })
-    )
-    .output(
-      z.array(
-        z.object({
-          id: z.number(),
-          name: z.string(),
-          description: z.string(),
-          tags: z.array(z.string()),
-          status: z.enum(['completed', 'error']),
-          error: z.string().nullable(),
-          metadata: z.record(z.any()).nullable(),
-          schema: z.record(z.string()).nullable(),
-          format: z.string().nullable(),
-          filePath: z.string(),
-          executionTime: z.number().nullable(),
-          fileSize: z.number().nullable(),
-          sourceTaskId: z.number(),
-          sourceType: z
-            .enum(['generation', 'feature', 'finalize'])
-            .default('generation'),
-          version: z.number(),
-          previousDatasetId: z.number().nullable(),
-          sourceTask: z
-            .object({
-              id: z.number(),
-              name: z.string(),
-              version: z.number(),
-            })
-            .optional(),
-          createdAt: z.date(),
-          updatedAt: z.date(),
-        })
-      )
-    )
-    .query(async ({ input }) =>
-      rawDatasetService.findBySourceType(input.sourceType)
-    ),
-
   getById: publicProcedure
     .input(z.object({ id: z.number() }))
     .output(
@@ -297,7 +219,7 @@ export const rawDatasetServiceTrpc = {
           id: z.number(),
           name: z.string(),
           description: z.string(),
-          tags: z.array(z.string()),
+          tags: z.array(z.string()).nullable(),
           status: z.enum(['completed', 'error']),
           error: z.string().nullable(),
           metadata: z.record(z.any()).nullable(),
@@ -307,9 +229,7 @@ export const rawDatasetServiceTrpc = {
           executionTime: z.number().nullable(),
           fileSize: z.number().nullable(),
           sourceTaskId: z.number(),
-          sourceType: z
-            .enum(['generation', 'feature', 'finalize'])
-            .default('generation'),
+
           version: z.number(),
           previousDatasetId: z.number().nullable(),
           sourceTask: z
@@ -334,7 +254,7 @@ export const rawDatasetServiceTrpc = {
           id: z.number(),
           name: z.string(),
           description: z.string(),
-          tags: z.array(z.string()),
+          tags: z.array(z.string()).nullable(),
           status: z.enum(['completed', 'error']),
           error: z.string().nullable(),
           metadata: z.record(z.any()).nullable(),
@@ -344,9 +264,7 @@ export const rawDatasetServiceTrpc = {
           executionTime: z.number().nullable(),
           fileSize: z.number().nullable(),
           sourceTaskId: z.number(),
-          sourceType: z
-            .enum(['generation', 'feature', 'finalize'])
-            .default('generation'),
+
           version: z.number(),
           previousDatasetId: z.number().nullable(),
           createdAt: z.date(),

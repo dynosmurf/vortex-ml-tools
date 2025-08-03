@@ -1,11 +1,9 @@
 #!/usr/bin/env ts-node
 
 import 'reflect-metadata';
-import { SeedDataSource } from './seed-data-source';
-import { DatasetGenerationTask } from '../entities/dataset-generation-task.entity';
+import { AppDataSource, initializeDataSource } from '../data-source';
+import { DatasetTask } from '../entities/dataset-task.entity';
 import { RawDataset } from '../entities/raw-dataset.entity';
-import { FeatureTask } from '../entities/feature-task.entity';
-import { FinalizeTask } from '../entities/finalize-task.entity';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -55,8 +53,8 @@ async function seedDatabase() {
   console.log('🌱 Starting database seed...');
 
   try {
-    if (!SeedDataSource.isInitialized) {
-      await SeedDataSource.initialize();
+    if (!AppDataSource.isInitialized) {
+      await AppDataSource.initialize();
     }
     console.log('✅ Database connection established');
 
@@ -67,29 +65,17 @@ async function seedDatabase() {
     console.log('🗑️ Clearing existing data...');
 
     // Clear raw datasets first (they reference tasks)
-    const rawDatasetRepo = SeedDataSource.getRepository(RawDataset);
+    const rawDatasetRepo = AppDataSource.getRepository(RawDataset);
     await rawDatasetRepo.query('DELETE FROM raw_datasets');
 
-    // Clear finalize tasks
-    const finalizeTaskRepo = SeedDataSource.getRepository(FinalizeTask);
-    await finalizeTaskRepo.query('DELETE FROM finalize_tasks');
-
-    // Clear feature tasks
-    const featureTaskRepo = SeedDataSource.getRepository(FeatureTask);
-    await featureTaskRepo.query('DELETE FROM feature_tasks');
-
-    // Clear generation tasks
-    const generationTaskRepo = SeedDataSource.getRepository(
-      DatasetGenerationTask
-    );
-    await generationTaskRepo.query('DELETE FROM dataset_generation_tasks');
+    // Clear dataset tasks
+    const datasetTaskRepo = AppDataSource.getRepository(DatasetTask);
+    await datasetTaskRepo.query('DELETE FROM dataset_tasks');
 
     console.log('✅ Cleared existing data');
 
-    // Create Dataset Generation Tasks
-    const generationTask1 = SeedDataSource.getRepository(
-      DatasetGenerationTask
-    ).create({
+    // Create Dataset Tasks
+    const generationTask1 = AppDataSource.getRepository(DatasetTask).create({
       name: 'Test1',
       description: 'Sample dataset generation task for testing',
       tags: ['test', 'sample'],
@@ -115,18 +101,16 @@ print(f"Generated dataset with {len(df)} rows and {len(df.columns)} columns")
       error: null,
       executionOutput: 'Generated dataset with 10 rows and 5 columns',
       frozenFromTaskId: null,
+      inputDatasets: null, // No input datasets for generation task
+      rerunAutomatically: false,
       createdAt: new Date('2024-01-01T10:00:00Z'),
       updatedAt: new Date('2024-01-01T10:08:00Z'),
     });
 
-    await SeedDataSource.getRepository(DatasetGenerationTask).save(
-      generationTask1
-    );
+    await AppDataSource.getRepository(DatasetTask).save(generationTask1);
     console.log('✅ Created first dataset generation task');
 
-    const generationTask2 = SeedDataSource.getRepository(
-      DatasetGenerationTask
-    ).create({
+    const generationTask2 = AppDataSource.getRepository(DatasetTask).create({
       name: 'Test1',
       description: 'Sample dataset generation task for testing',
       tags: ['test', 'sample'],
@@ -152,17 +136,17 @@ print(f"Generated dataset v2 with {len(df)} rows and {len(df.columns)} columns")
       error: null,
       executionOutput: 'Generated dataset v2 with 10 rows and 5 columns',
       frozenFromTaskId: generationTask1.id,
+      inputDatasets: null, // No input datasets for generation task
+      rerunAutomatically: false,
       createdAt: new Date('2024-01-01T11:00:00Z'),
       updatedAt: new Date('2024-01-01T11:07:00Z'),
     });
 
-    await SeedDataSource.getRepository(DatasetGenerationTask).save(
-      generationTask2
-    );
+    await AppDataSource.getRepository(DatasetTask).save(generationTask2);
     console.log('✅ Created dataset generation tasks');
 
     // Create Raw Datasets for generation tasks
-    const rawDataset1 = SeedDataSource.getRepository(RawDataset).create({
+    const rawDataset1 = AppDataSource.getRepository(RawDataset).create({
       id: 1,
       name: 'Generated Dataset v1',
       description: 'First version of generated test dataset',
@@ -183,17 +167,16 @@ print(f"Generated dataset v2 with {len(df)} rows and {len(df.columns)} columns")
       executionTime: 450,
       fileSize: 1024,
       sourceTaskId: generationTask1.id,
-      sourceType: 'generation',
       version: 1,
       previousDatasetId: null,
       createdAt: new Date('2024-01-01T10:08:00Z'),
       updatedAt: new Date('2024-01-01T10:08:00Z'),
     });
 
-    await SeedDataSource.getRepository(RawDataset).save(rawDataset1);
+    await AppDataSource.getRepository(RawDataset).save(rawDataset1);
     console.log('✅ Created first raw dataset');
 
-    const rawDataset2 = SeedDataSource.getRepository(RawDataset).create({
+    const rawDataset2 = AppDataSource.getRepository(RawDataset).create({
       id: 2,
       name: 'Generated Dataset v2',
       description: 'Second version of generated test dataset',
@@ -214,21 +197,19 @@ print(f"Generated dataset v2 with {len(df)} rows and {len(df.columns)} columns")
       executionTime: 435,
       fileSize: 1024,
       sourceTaskId: generationTask2.id,
-      sourceType: 'generation',
       version: 2,
       previousDatasetId: 1,
       createdAt: new Date('2024-01-01T11:07:00Z'),
       updatedAt: new Date('2024-01-01T11:07:00Z'),
     });
 
-    await SeedDataSource.getRepository(RawDataset).save(rawDataset2);
+    await AppDataSource.getRepository(RawDataset).save(rawDataset2);
     console.log('✅ Created raw datasets for generation tasks');
 
     // Create Feature Task
-    const featureTask1 = SeedDataSource.getRepository(FeatureTask).create({
+    const featureTask1 = AppDataSource.getRepository(DatasetTask).create({
       name: 'Feature Engineering - Test1',
       description: 'Feature engineering task for Test1 dataset',
-      inputDatasetId: rawDataset2.id, // Using the latest generation dataset
       status: 'frozen',
       script: `
 import pandas as pd
@@ -251,36 +232,43 @@ for col in output_df.columns:
     print(f"- {col}: {output_df[col].dtype}")
 `,
       tags: ['features', 'test'],
-      expectedColumns: [
+      inputDatasets: [
         {
-          name: 'id',
-          type: 'number',
-          required: true,
-          description: 'Unique identifier',
-        },
-        {
-          name: 'age',
-          type: 'number',
-          required: true,
-          description: 'Age in years',
-        },
-        {
-          name: 'income',
-          type: 'number',
-          required: true,
-          description: 'Annual income',
-        },
-        {
-          name: 'education',
-          type: 'string',
-          required: true,
-          description: 'Education level',
-        },
-        {
-          name: 'purchased',
-          type: 'string',
-          required: true,
-          description: 'Purchase status',
+          datasetId: rawDataset2.id,
+          datasetName: 'Generated Dataset v2',
+          version: 2,
+          requiredColumns: [
+            {
+              name: 'id',
+              type: 'number',
+              required: true,
+              description: 'Unique identifier',
+            },
+            {
+              name: 'age',
+              type: 'number',
+              required: true,
+              description: 'Age in years',
+            },
+            {
+              name: 'income',
+              type: 'number',
+              required: true,
+              description: 'Annual income',
+            },
+            {
+              name: 'education',
+              type: 'string',
+              required: true,
+              description: 'Education level',
+            },
+            {
+              name: 'purchased',
+              type: 'string',
+              required: true,
+              description: 'Purchase status',
+            },
+          ],
         },
       ],
       version: 1,
@@ -292,15 +280,16 @@ for col in output_df.columns:
 - is_high_income: int64
 - education_score: int64`,
       frozenFromTaskId: null,
+      rerunAutomatically: false,
       createdAt: new Date('2024-01-01T12:00:00Z'),
       updatedAt: new Date('2024-01-01T12:05:00Z'),
     });
 
-    await SeedDataSource.getRepository(FeatureTask).save(featureTask1);
+    await AppDataSource.getRepository(DatasetTask).save(featureTask1);
     console.log('✅ Created feature task');
 
     // Create Raw Dataset for feature task
-    const featureDataset = SeedDataSource.getRepository(RawDataset).create({
+    const featureDataset = AppDataSource.getRepository(RawDataset).create({
       id: 9,
       name: 'Age Groups Feature Dataset',
       description: 'Dataset with age group features added',
@@ -327,18 +316,17 @@ for col in output_df.columns:
       executionTime: 459,
       fileSize: 1200,
       sourceTaskId: featureTask1.id,
-      sourceType: 'feature',
       version: 1,
       previousDatasetId: 2,
       createdAt: new Date('2024-01-01T12:08:00Z'),
       updatedAt: new Date('2024-01-01T12:08:00Z'),
     });
 
-    await SeedDataSource.getRepository(RawDataset).save(featureDataset);
+    await AppDataSource.getRepository(RawDataset).save(featureDataset);
     console.log('✅ Created feature dataset');
 
     // Create Finalize Tasks
-    const finalizeTask1 = SeedDataSource.getRepository(FinalizeTask).create({
+    const finalizeTask1 = AppDataSource.getRepository(DatasetTask).create({
       name: 'Test',
       description: 'First test finalize task',
       script: `
@@ -365,12 +353,15 @@ print(f"Finalized dataset with {len(final_df)} rows and {len(final_df.columns)} 
       executionOutput: 'Finalized dataset with 10 rows and 8 columns',
       version: 1,
       frozenFromTaskId: null,
-      baseDatasetId: 9, // Will be updated after we create the feature datasets
-      selectedFeatures: [
+      inputDatasets: [
         {
-          datasetId: 3, // Will be updated to match feature dataset
+          datasetId: 9, // Base dataset
+          datasetName: 'Age Groups Feature Dataset',
+          version: 1,
+        },
+        {
+          datasetId: 3, // Feature dataset
           datasetName: 'Feature Dataset v1',
-          featureColumns: ['age', 'income', 'age_income_ratio'],
         },
       ],
       rerunAutomatically: false,
@@ -378,10 +369,10 @@ print(f"Finalized dataset with {len(final_df)} rows and {len(final_df.columns)} 
       updatedAt: new Date('2024-01-01T13:16:00Z'),
     });
 
-    await SeedDataSource.getRepository(FinalizeTask).save(finalizeTask1);
+    await AppDataSource.getRepository(DatasetTask).save(finalizeTask1);
     console.log('✅ Created first finalize task');
 
-    const finalizeTask3 = SeedDataSource.getRepository(FinalizeTask).create({
+    const finalizeTask3 = AppDataSource.getRepository(DatasetTask).create({
       name: 'test 3',
       description: 'Third test finalize task',
       script: `
@@ -408,12 +399,15 @@ print(f"Finalized dataset with {len(final_df)} rows and {len(final_df.columns)} 
       executionOutput: 'Finalized dataset with 10 rows and 8 columns',
       version: 1,
       frozenFromTaskId: null,
-      baseDatasetId: 9, // Will be updated after we create the feature datasets
-      selectedFeatures: [
+      inputDatasets: [
         {
-          datasetId: 3, // Will be updated to match feature dataset
+          datasetId: 9, // Base dataset
+          datasetName: 'Age Groups Feature Dataset',
+          version: 1,
+        },
+        {
+          datasetId: 3, // Feature dataset
           datasetName: 'Feature Dataset v1',
-          featureColumns: ['age', 'is_high_income', 'education_score'],
         },
       ],
       rerunAutomatically: false,
@@ -421,7 +415,7 @@ print(f"Finalized dataset with {len(final_df)} rows and {len(final_df.columns)} 
       updatedAt: new Date('2024-01-01T14:17:00Z'),
     });
 
-    await SeedDataSource.getRepository(FinalizeTask).save(finalizeTask3);
+    await AppDataSource.getRepository(DatasetTask).save(finalizeTask3);
     console.log('✅ Created finalize tasks');
 
     // Create Raw Datasets for finalize tasks
@@ -473,7 +467,7 @@ print(f"Finalized dataset with {len(final_df)} rows and {len(final_df.columns)} 
     ];
 
     const finalizeDatasetEntities = finalizeDatasets.map(dataset =>
-      SeedDataSource.getRepository(RawDataset).create({
+      AppDataSource.getRepository(RawDataset).create({
         id: dataset.id,
         name: dataset.name,
         description: `${dataset.split} split from finalize task`,
@@ -503,7 +497,6 @@ print(f"Finalized dataset with {len(final_df)} rows and {len(final_df.columns)} 
         executionTime: dataset.taskId === finalizeTask1.id ? 984 : 1040,
         fileSize: 800,
         sourceTaskId: dataset.taskId,
-        sourceType: 'finalize',
         version: 1,
         previousDatasetId: 9,
         createdAt: new Date(
@@ -519,31 +512,28 @@ print(f"Finalized dataset with {len(final_df)} rows and {len(final_df.columns)} 
       })
     );
 
-    await SeedDataSource.getRepository(RawDataset).save(
-      finalizeDatasetEntities
-    );
+    await AppDataSource.getRepository(RawDataset).save(finalizeDatasetEntities);
     console.log('✅ Created finalize datasets');
 
     console.log('\n🎉 Database seeding completed successfully!');
     console.log('\n📊 Created:');
-    console.log('  • 2 Dataset Generation Tasks');
-    console.log('  • 1 Feature Task');
-    console.log('  • 2 Finalize Tasks');
+    console.log('  • 5 Dataset Tasks (2 generation + 1 feature + 2 finalize)');
     console.log('  • 8 Raw Datasets (2 generation + 1 feature + 6 finalized)');
     console.log('  • 9 CSV test files');
   } catch (error) {
     console.error('❌ Error seeding database:', error);
     throw error;
   } finally {
-    if (SeedDataSource.isInitialized) {
-      await SeedDataSource.destroy();
+    if (AppDataSource.isInitialized) {
+      await AppDataSource.destroy();
     }
   }
 }
 
 // Run the seed script
 if (require.main === module) {
-  seedDatabase()
+  initializeDataSource
+    .then(seedDatabase)
     .then(() => {
       console.log('✅ Seed script completed');
       process.exit(0);

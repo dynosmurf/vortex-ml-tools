@@ -11,7 +11,6 @@ export interface TaskCardProps {
   datasetCount?: number;
   executionTime?: number;
   createdAt: Date | string;
-  taskType: 'generation' | 'feature' | 'finalize';
   onClick: (id: number) => void;
   getStatusBadge?: (status: string) => string;
 }
@@ -27,35 +26,14 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   datasetCount,
   executionTime,
   createdAt,
-  taskType,
   onClick,
   getStatusBadge,
 }) => {
   const getBorderColor = () => {
-    switch (taskType) {
-      case 'generation':
-        return 'border-l-blue-500';
-      case 'feature':
-        return 'border-l-purple-500';
-      case 'finalize':
-        return 'border-l-green-500';
-      default:
-        return 'border-l-gray-400';
-    }
+    // TODO Choose a color based on name by hashing the name
+    return 'border-gray-200'; // Default border color, can be customized
   };
 
-  const getTypeIcon = () => {
-    switch (taskType) {
-      case 'generation':
-        return '🔧';
-      case 'feature':
-        return '⚙️';
-      case 'finalize':
-        return '📦';
-      default:
-        return '📋';
-    }
-  };
 
   const defaultStatusBadge = (status: string) => {
     switch (status) {
@@ -102,7 +80,6 @@ export const TaskCard: React.FC<TaskCardProps> = ({
       <div className="flex justify-between items-start mb-2">
         <div className="flex-1">
           <div className="flex items-center space-x-2 mb-2">
-            <span className="text-sm">{getTypeIcon()}</span>
             <div className="font-medium text-gray-900">
               {name}
               {version && <span className="text-gray-500">.v{version}</span>}

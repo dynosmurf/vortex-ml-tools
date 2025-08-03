@@ -4,19 +4,25 @@ import {
   Column,
   CreateDateColumn,
   UpdateDateColumn,
-  ManyToOne,
-  JoinColumn,
 } from 'typeorm';
 import { RawDataset } from './raw-dataset.entity';
 
-export interface SelectedFeature {
+export interface InputDatasetDependency {
   datasetId: number;
-  datasetName: string;
-  featureColumns: string[];
+  datasetName?: string; // For display purposes
+  version?: number; // If not specified, use latest version
+  requiredColumns?: InputColumnSpec[];
 }
 
-@Entity('finalize_tasks')
-export class FinalizeTask {
+export interface InputColumnSpec {
+  name: string;
+  type: 'string' | 'number' | 'boolean' | 'date';
+  required: boolean;
+  description?: string;
+}
+
+@Entity('dataset_tasks')
+export class DatasetTask {
   @PrimaryGeneratedColumn()
   id!: number;
 
@@ -47,23 +53,15 @@ export class FinalizeTask {
   @Column({ type: 'integer', nullable: true })
   frozenFromTaskId!: number | null;
 
-  // Base dataset configuration
-  @Column({ type: 'integer', nullable: false })
-  baseDatasetId!: number;
-
-  @ManyToOne(() => RawDataset, { eager: true })
-  @JoinColumn({ name: 'baseDatasetId' })
-  baseDataset!: RawDataset;
-
-  // Selected features from various feature datasets
-  @Column({ type: 'json' })
-  selectedFeatures!: SelectedFeature[];
+  // Input dataset dependencies - can be zero, one, or multiple datasets
+  @Column({ type: 'json', nullable: true })
+  inputDatasets!: InputDatasetDependency[] | null;
 
   @Column({ type: 'boolean', default: false })
   rerunAutomatically!: boolean;
 
-  // Results - finalized datasets (loaded manually in service)
-  finalizedDatasets!: RawDataset[];
+  // Results - generated datasets (loaded manually in service)
+  generatedDatasets!: RawDataset[];
 
   @CreateDateColumn()
   createdAt!: Date;

@@ -5,11 +5,6 @@ import {
   CreateDateColumn,
   UpdateDateColumn,
 } from 'typeorm';
-import { DatasetGenerationTask } from './dataset-generation-task.entity';
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-import { FeatureTask } from './feature-task.entity';
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-import { FinalizeTask } from './finalize-task.entity';
 
 @Entity('raw_datasets')
 export class RawDataset {
@@ -23,7 +18,7 @@ export class RawDataset {
   description!: string;
 
   @Column({ type: 'json', nullable: true })
-  tags!: string[];
+  tags!: string[] | null;
 
   @Column({ type: 'varchar', length: 50, default: 'completed' })
   status!: 'completed' | 'error';
@@ -52,20 +47,11 @@ export class RawDataset {
   @Column({ type: 'integer', nullable: false })
   sourceTaskId!: number;
 
-  @Column({ type: 'varchar', length: 50, default: 'generation' })
-  sourceType!: 'generation' | 'feature' | 'finalize';
-
   @Column({ type: 'integer', default: 1 })
   version!: number;
 
   @Column({ type: 'integer', nullable: true })
   previousDatasetId!: number | null;
-
-  // Dynamic relationships based on sourceType
-  // These will be populated manually in services to avoid multiple FK constraints on the same column
-  sourceTask?: DatasetGenerationTask;
-  sourceFeatureTask?: FeatureTask;
-  sourceFinalizeTask?: FinalizeTask;
 
   @CreateDateColumn()
   createdAt!: Date;
