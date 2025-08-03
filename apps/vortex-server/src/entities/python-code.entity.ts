@@ -11,16 +11,16 @@ export class PythonCode {
   @PrimaryGeneratedColumn()
   id!: number;
 
-  @Column()
+  @Column('varchar', { length: 255 })
   name!: string;
 
   @Column('text')
   code!: string;
 
-  @Column({ nullable: true })
+  @Column('text', { nullable: true })
   description?: string;
 
-  @Column({ default: 'stopped' })
+  @Column('varchar', { default: 'stopped' })
   status!: 'running' | 'completed' | 'error' | 'stopped';
 
   @Column('text', { nullable: true })

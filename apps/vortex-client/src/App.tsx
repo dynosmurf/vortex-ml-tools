@@ -15,12 +15,13 @@ function NavigationBar() {
 
   return (
     <header className="bg-white shadow-sm border-b border-gray-200">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between items-center py-4">
           <div className="flex items-center space-x-8">
-            <h1 className="text-2xl font-bold text-gray-900">
-              Vortex ML Platform
-            </h1>
+            <div className="flex items-center space-x-3">
+              <span className="text-3xl">🌪️</span>
+              <h1 className="text-2xl font-bold text-gray-900">Vortex ML</h1>
+            </div>
             <nav className="flex space-x-4">
               <Link
                 to="/"
@@ -53,9 +54,9 @@ function NavigationBar() {
 
 function AppContent() {
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="h-screen bg-gray-50 flex flex-col">
       <NavigationBar />
-      <main className="h-[calc(100vh-80px)]">
+      <main className="flex-1 overflow-hidden">
         <Routes>
           <Route path="/" element={<PythonCodeEditor />} />
           <Route path="/datasets" element={<DashboardPage />} />

@@ -5,6 +5,6 @@ export class Message {
   @PrimaryGeneratedColumn()
   id!: number;
 
-  @Column()
+  @Column('text')
   text!: string;
 }

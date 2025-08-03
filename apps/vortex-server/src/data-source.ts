@@ -5,11 +5,20 @@ import { Message } from './entities/message.entity.ts';
 import { PythonCode } from './entities/python-code.entity.ts';
 import { RawDataset } from './entities/raw-dataset.entity.ts';
 import { DatasetGenerationTask } from './entities/dataset-generation-task.entity.ts';
+import { FeatureTask } from './entities/feature-task.entity.ts';
+import { FinalizeTask } from './entities/finalize-task.entity.ts';
 
 export const AppDataSource = new DataSource({
   type: 'sqlite',
   database: 'vortex-ml.db',
-  entities: [Message, PythonCode, RawDataset, DatasetGenerationTask],
+  entities: [
+    Message,
+    PythonCode,
+    RawDataset,
+    DatasetGenerationTask,
+    FeatureTask,
+    FinalizeTask,
+  ],
   synchronize: true,
   logging: false,
 });

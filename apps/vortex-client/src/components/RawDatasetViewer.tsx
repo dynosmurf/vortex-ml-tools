@@ -1,5 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { trpc } from '../api';
+import { MainContainer } from './layout/MainContainer';
+import { LeftSidebar } from './layout/LeftSidebar';
+import { LeftSidebarHeader } from './layout/LeftSidebarHeader';
+import { LeftSidebarContent } from './layout/LeftSidebarContent';
+import { MainContent } from './layout/MainContent';
 
 interface RawDataset {
   id: number;
@@ -28,16 +33,22 @@ interface RawDataset {
 
 export const RawDatasetViewer: React.FC = () => {
   const [datasets, setDatasets] = useState<RawDataset[]>([]);
-  const [selectedDatasetId, setSelectedDatasetId] = useState<number | null>(null);
-  const [selectedDataset, setSelectedDataset] = useState<RawDataset | null>(null);
+  const [selectedDatasetId, setSelectedDatasetId] = useState<number | null>(
+    null
+  );
+  const [selectedDataset, setSelectedDataset] = useState<RawDataset | null>(
+    null
+  );
   const [preview, setPreview] = useState<string | object | null>(null);
   const [showPreview, setShowPreview] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
-  // Load datasets list
+  // Load datasets list - only show generation datasets, not feature datasets
   const loadDatasets = async () => {
     try {
-      const list = await trpc.rawDatasetService.list.query();
+      const list = await trpc.rawDatasetService.listBySourceType.query({
+        sourceType: 'generation',
+      });
       setDatasets(list);
     } catch (error) {
       console.error('Failed to load datasets:', error);
@@ -108,7 +119,7 @@ export const RawDatasetViewer: React.FC = () => {
     const sizes = ['Bytes', 'KB', 'MB', 'GB'];
     if (bytes === 0) return '0 Bytes';
     const i = Math.floor(Math.log(bytes) / Math.log(1024));
-    return Math.round(bytes / Math.pow(1024, i) * 100) / 100 + ' ' + sizes[i];
+    return Math.round((bytes / Math.pow(1024, i)) * 100) / 100 + ' ' + sizes[i];
   };
 
   const formatExecutionTime = (time?: number | null) => {
@@ -158,16 +169,16 @@ export const RawDatasetViewer: React.FC = () => {
                   </span>
                 </div>
               </div>
-              
+
               <div className="text-sm text-gray-600 mb-2">
                 {dataset.description}
               </div>
-              
+
               {/* Source Task Info */}
               <div className="text-xs text-gray-500 mb-2">
                 From: {dataset.sourceTask.name} (v{dataset.sourceTask.version})
               </div>
-              
+
               {/* Tags */}
               {dataset.tags && dataset.tags.length > 0 && (
                 <div className="flex flex-wrap gap-1 mb-2">
@@ -196,7 +207,7 @@ export const RawDatasetViewer: React.FC = () => {
                     <span>{formatFileSize(dataset.fileSize)}</span>
                   )}
                 </div>
-                
+
                 <div className="text-xs text-gray-500">
                   {new Date(dataset.createdAt).toLocaleDateString()}
                 </div>
@@ -214,8 +225,12 @@ export const RawDatasetViewer: React.FC = () => {
             <div className="mb-6">
               <div className="flex justify-between items-start mb-4">
                 <div>
-                  <h1 className="text-2xl font-bold text-gray-900">{selectedDataset.name}</h1>
-                  <p className="text-gray-600 mt-1">{selectedDataset.description}</p>
+                  <h1 className="text-2xl font-bold text-gray-900">
+                    {selectedDataset.name}
+                  </h1>
+                  <p className="text-gray-600 mt-1">
+                    {selectedDataset.description}
+                  </p>
                 </div>
                 <div className="flex space-x-2">
                   <button
@@ -236,34 +251,44 @@ export const RawDatasetViewer: React.FC = () => {
 
               {/* Source Task Info */}
               <div className="bg-blue-50 p-3 rounded mb-4">
-                <h3 className="text-sm font-medium text-blue-900 mb-1">Source Task</h3>
+                <h3 className="text-sm font-medium text-blue-900 mb-1">
+                  Source Task
+                </h3>
                 <p className="text-sm text-blue-700">
-                  {selectedDataset.sourceTask.name} (Version {selectedDataset.sourceTask.version})
+                  {selectedDataset.sourceTask.name} (Version{' '}
+                  {selectedDataset.sourceTask.version})
                 </p>
               </div>
 
               {/* Dataset Version Info */}
               <div className="bg-gray-50 p-3 rounded mb-4">
-                <h3 className="text-sm font-medium text-gray-700 mb-1">Dataset Version</h3>
+                <h3 className="text-sm font-medium text-gray-700 mb-1">
+                  Dataset Version
+                </h3>
                 <div className="flex items-center space-x-2">
-                  <span className="text-sm font-medium">v{selectedDataset.version}</span>
+                  <span className="text-sm font-medium">
+                    v{selectedDataset.version}
+                  </span>
                   {selectedDataset.previousDatasetId && (
                     <span className="text-sm text-purple-600">
                       ↻ Re-execution result (differs from previous version)
                     </span>
                   )}
-                  {!selectedDataset.previousDatasetId && selectedDataset.version === 1 && (
-                    <span className="text-sm text-green-600">
-                      ✨ Initial execution
-                    </span>
-                  )}
+                  {!selectedDataset.previousDatasetId &&
+                    selectedDataset.version === 1 && (
+                      <span className="text-sm text-green-600">
+                        ✨ Initial execution
+                      </span>
+                    )}
                 </div>
               </div>
 
               {/* Tags */}
               {selectedDataset.tags && selectedDataset.tags.length > 0 && (
                 <div className="mb-4">
-                  <h3 className="text-sm font-medium text-gray-700 mb-2">Tags</h3>
+                  <h3 className="text-sm font-medium text-gray-700 mb-2">
+                    Tags
+                  </h3>
                   <div className="flex flex-wrap gap-2">
                     {selectedDataset.tags.map(tag => (
                       <span
@@ -281,7 +306,9 @@ export const RawDatasetViewer: React.FC = () => {
             {/* Error Display */}
             {selectedDataset.error && (
               <div className="mb-6">
-                <h3 className="text-sm font-medium text-red-700 mb-2">Error:</h3>
+                <h3 className="text-sm font-medium text-red-700 mb-2">
+                  Error:
+                </h3>
                 <pre className="bg-red-50 p-4 border border-red-200 rounded text-sm font-mono whitespace-pre-wrap text-red-800">
                   {selectedDataset.error}
                 </pre>
@@ -289,64 +316,99 @@ export const RawDatasetViewer: React.FC = () => {
             )}
 
             {/* Dataset Info */}
-            {selectedDataset.status === 'completed' && selectedDataset.metadata && (
-              <div className="mb-6">
-                <h3 className="text-sm font-medium text-gray-700 mb-3">Dataset Information</h3>
-                <div className="grid grid-cols-2 gap-4 bg-gray-50 p-4 rounded">
-                  <div>
-                    <div className="text-sm text-gray-600">Format</div>
-                    <div className="font-medium">{selectedDataset.format}</div>
+            {selectedDataset.status === 'completed' &&
+              selectedDataset.metadata && (
+                <div className="mb-6">
+                  <h3 className="text-sm font-medium text-gray-700 mb-3">
+                    Dataset Information
+                  </h3>
+                  <div className="grid grid-cols-2 gap-4 bg-gray-50 p-4 rounded">
+                    <div>
+                      <div className="text-sm text-gray-600">Format</div>
+                      <div className="font-medium">
+                        {selectedDataset.format}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-sm text-gray-600">File Size</div>
+                      <div className="font-medium">
+                        {formatFileSize(selectedDataset.fileSize)}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-sm text-gray-600">
+                        Execution Time
+                      </div>
+                      <div className="font-medium">
+                        {formatExecutionTime(selectedDataset.executionTime)}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-sm text-gray-600">Created</div>
+                      <div className="font-medium">
+                        {new Date(selectedDataset.createdAt).toLocaleString()}
+                      </div>
+                    </div>
                   </div>
-                  <div>
-                    <div className="text-sm text-gray-600">File Size</div>
-                    <div className="font-medium">{formatFileSize(selectedDataset.fileSize)}</div>
-                  </div>
-                  <div>
-                    <div className="text-sm text-gray-600">Execution Time</div>
-                    <div className="font-medium">{formatExecutionTime(selectedDataset.executionTime)}</div>
-                  </div>
-                  <div>
-                    <div className="text-sm text-gray-600">Created</div>
-                    <div className="font-medium">{new Date(selectedDataset.createdAt).toLocaleString()}</div>
-                  </div>
-                </div>
 
-                {/* Schema */}
-                {selectedDataset.schema && Object.keys(selectedDataset.schema).length > 0 && (
-                  <div className="mt-4">
-                    <h4 className="text-sm font-medium text-gray-700 mb-2">Schema</h4>
-                    <div className="bg-white border rounded p-3">
-                      {Object.entries(selectedDataset.schema).map(([col, type]) => (
-                        <div key={col} className="flex justify-between py-1 text-sm">
-                          <span className="font-medium">{col}</span>
-                          <span className="text-gray-600">{type}</span>
+                  {/* Schema */}
+                  {selectedDataset.schema &&
+                    Object.keys(selectedDataset.schema).length > 0 && (
+                      <div className="mt-4">
+                        <h4 className="text-sm font-medium text-gray-700 mb-2">
+                          Schema
+                        </h4>
+                        <div className="bg-white border rounded p-3">
+                          {Object.entries(selectedDataset.schema).map(
+                            ([col, type]) => (
+                              <div
+                                key={col}
+                                className="flex justify-between py-1 text-sm"
+                              >
+                                <span className="font-medium">{col}</span>
+                                <span className="text-gray-600">{type}</span>
+                              </div>
+                            )
+                          )}
                         </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
+                      </div>
+                    )}
 
-                {/* Additional Metadata */}
-                {selectedDataset.metadata.shape && (
-                  <div className="mt-4">
-                    <h4 className="text-sm font-medium text-gray-700 mb-2">Additional Info</h4>
-                    <div className="bg-white border rounded p-3 text-sm">
-                      <div><strong>Shape:</strong> {selectedDataset.metadata.shape ? String(selectedDataset.metadata.shape) : 'N/A'}</div>
-                      {selectedDataset.metadata.memory_usage && (
-                        <div><strong>Memory Usage:</strong> {String(selectedDataset.metadata.memory_usage)}</div>
-                      )}
+                  {/* Additional Metadata */}
+                  {selectedDataset.metadata.shape && (
+                    <div className="mt-4">
+                      <h4 className="text-sm font-medium text-gray-700 mb-2">
+                        Additional Info
+                      </h4>
+                      <div className="bg-white border rounded p-3 text-sm">
+                        <div>
+                          <strong>Shape:</strong>{' '}
+                          {selectedDataset.metadata.shape
+                            ? String(selectedDataset.metadata.shape)
+                            : 'N/A'}
+                        </div>
+                        {selectedDataset.metadata.memory_usage && (
+                          <div>
+                            <strong>Memory Usage:</strong>{' '}
+                            {String(selectedDataset.metadata.memory_usage)}
+                          </div>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                )}
-              </div>
-            )}
+                  )}
+                </div>
+              )}
 
             {/* Data Preview */}
             {showPreview && preview && (
               <div className="mb-6">
-                <h3 className="text-sm font-medium text-gray-700 mb-2">Data Preview</h3>
+                <h3 className="text-sm font-medium text-gray-700 mb-2">
+                  Data Preview
+                </h3>
                 <pre className="bg-gray-900 text-green-400 p-4 border rounded text-xs font-mono whitespace-pre-wrap max-h-96 overflow-y-auto">
-                  {typeof preview === 'string' ? preview : JSON.stringify(preview, null, 2)}
+                  {typeof preview === 'string'
+                    ? preview
+                    : JSON.stringify(preview, null, 2)}
                 </pre>
               </div>
             )}
@@ -355,7 +417,9 @@ export const RawDatasetViewer: React.FC = () => {
           <div className="bg-white rounded-lg p-6 h-full flex items-center justify-center">
             <div className="text-center text-gray-500">
               <div className="text-6xl mb-4">📊</div>
-              <p className="text-lg">Select a dataset from the sidebar to view details</p>
+              <p className="text-lg">
+                Select a dataset from the sidebar to view details
+              </p>
             </div>
           </div>
         )}

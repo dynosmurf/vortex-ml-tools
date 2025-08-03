@@ -4,7 +4,6 @@ import {
   Column,
   CreateDateColumn,
   UpdateDateColumn,
-  OneToMany,
 } from 'typeorm';
 import { RawDataset } from './raw-dataset.entity';
 
@@ -40,7 +39,7 @@ export class DatasetGenerationTask {
   @Column({ type: 'integer', nullable: true })
   frozenFromTaskId!: number | null;
 
-  @OneToMany(() => RawDataset, dataset => dataset.sourceTask)
+  // Results - generated datasets (loaded manually in service)
   generatedDatasets!: RawDataset[];
 
   @CreateDateColumn()

@@ -1,15 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import { trpc } from '../api';
+import { DatasetCard } from './cards';
+import { LeftSidebar, LeftSidebarHeader, LeftSidebarContent } from './layout';
 
 interface PythonCode {
   id: number;
   name: string;
   code: string;
-  description?: string;
+  description?: string | null;
   status: 'running' | 'completed' | 'error' | 'stopped';
-  output?: string;
-  error?: string;
-  executionTime?: number;
+  output?: string | null;
+  error?: string | null;
+  executionTime?: number | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -157,54 +159,36 @@ export const PythonCodeEditor: React.FC = () => {
   return (
     <div className="flex h-full bg-gray-100">
       {/* Sidebar - Code List */}
-      <div className="w-1/4 bg-white border-r border-gray-200 p-4 overflow-y-auto">
-        <div className="flex justify-between items-center mb-4">
-          <h2 className="text-lg font-semibold">Python Scripts</h2>
-          <button
-            onClick={resetForm}
-            className="px-3 py-1 bg-blue-500 text-white rounded hover:bg-blue-600 text-sm"
-          >
-            New
-          </button>
-        </div>
-
-        <div className="space-y-2">
-          {codeList.map(item => (
-            <div
-              key={item.id}
-              onClick={() => setSelectedCodeId(item.id)}
-              className={`p-3 border rounded cursor-pointer ${
-                selectedCodeId === item.id
-                  ? 'border-blue-500 bg-blue-50'
-                  : 'border-gray-200 hover:border-gray-300'
-              }`}
+      <LeftSidebar width="lg">
+        <LeftSidebarHeader>
+          <div className="flex justify-between items-center">
+            <h2 className="text-lg font-semibold">Python Scripts</h2>
+            <button
+              onClick={resetForm}
+              className="px-3 py-1 bg-blue-500 text-white rounded hover:bg-blue-600 text-sm"
             >
-              <div className="font-medium">{item.name}</div>
-              <div className="text-sm text-gray-500">{item.description}</div>
-              <div className="flex items-center justify-between mt-2">
-                <span
-                  className={`px-2 py-1 text-xs rounded ${
-                    item.status === 'completed'
-                      ? 'bg-green-100 text-green-800'
-                      : item.status === 'error'
-                        ? 'bg-red-100 text-red-800'
-                        : item.status === 'running'
-                          ? 'bg-yellow-100 text-yellow-800'
-                          : 'bg-gray-100 text-gray-800'
-                  }`}
-                >
-                  {item.status}
-                </span>
-                {item.executionTime && (
-                  <span className="text-xs text-gray-500">
-                    {formatExecutionTime(item.executionTime)}
-                  </span>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
+              New
+            </button>
+          </div>
+        </LeftSidebarHeader>
+
+        <LeftSidebarContent>
+          <div className="space-y-3">
+            {codeList.map(item => (
+              <DatasetCard
+                key={item.id}
+                id={item.id}
+                name={item.name}
+                status={item.status}
+                isSelected={selectedCodeId === item.id}
+                createdAt={item.createdAt}
+                datasetType="python-script"
+                onClick={setSelectedCodeId}
+              />
+            ))}
+          </div>
+        </LeftSidebarContent>
+      </LeftSidebar>
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col">

@@ -1,31 +1,26 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { trpc } from '../api';
-
-interface DatasetGenerationTask {
-  id: number;
-  name: string;
-  description: string;
-  script: string;
-  tags: string[];
-  status: 'draft' | 'executing' | 'completed' | 'error' | 'frozen';
-  error?: string | null;
-  executionOutput?: string | null;
-  version: number;
-  frozenFromTaskId?: number | null;
-  generatedDatasets: Array<{
-    id: number;
-    name: string;
-    status: 'completed' | 'error';
-    createdAt: Date;
-  }>;
-  createdAt: Date;
-  updatedAt: Date;
-}
+import {
+  DatasetTaskList,
+  type DatasetGenerationTask,
+} from './dataset-task';
+import { 
+  TaskTabs, 
+  TaskHeader, 
+  TaskDetailsForm, 
+  ScriptEditor, 
+  TaskOutput
+} from './common';
+import { MainContainer, MainContent } from './layout';
 
 export const DatasetTaskManager: React.FC = () => {
   const [tasks, setTasks] = useState<DatasetGenerationTask[]>([]);
   const [selectedTaskId, setSelectedTaskId] = useState<number | null>(null);
-  const [selectedTask, setSelectedTask] = useState<DatasetGenerationTask | null>(null);
+  const [selectedTask, setSelectedTask] =
+    useState<DatasetGenerationTask | null>(null);
+  const [activeTab, setActiveTab] = useState<'details' | 'script' | 'output'>(
+    'details'
+  );
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [script, setScript] = useState(`# Import the RawDataset class
@@ -54,7 +49,9 @@ return dataset`);
   const [tagInput, setTagInput] = useState('');
   const [isEditing, setIsEditing] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [pollingInterval, setPollingInterval] = useState<NodeJS.Timeout | null>(null);
+  const [pollingInterval, setPollingInterval] = useState<NodeJS.Timeout | null>(
+    null
+  );
   const outputRef = useRef<HTMLDivElement>(null);
 
   // Load tasks list
@@ -68,22 +65,27 @@ return dataset`);
   };
 
   // Load selected task
-  const loadSelectedTask = useCallback(async (id: number) => {
-    try {
-      const task = await trpc.datasetGenerationTaskService.getById.query({ id });
-      if (task) {
-        setSelectedTask(task);
-        if (!isEditing) {
-          setName(task.name);
-          setDescription(task.description);
-          setScript(task.script);
-          setTags(task.tags || []);
+  const loadSelectedTask = useCallback(
+    async (id: number) => {
+      try {
+        const task = await trpc.datasetGenerationTaskService.getById.query({
+          id,
+        });
+        if (task) {
+          setSelectedTask(task);
+          if (!isEditing) {
+            setName(task.name);
+            setDescription(task.description);
+            setScript(task.script);
+            setTags(task.tags || []);
+          }
         }
+      } catch (error) {
+        console.error('Failed to load task:', error);
       }
-    } catch (error) {
-      console.error('Failed to load task:', error);
-    }
-  }, [isEditing]);
+    },
+    [isEditing]
+  );
 
   // Initial load
   useEffect(() => {
@@ -93,7 +95,7 @@ return dataset`);
   // Auto-refresh for executing tasks
   useEffect(() => {
     const hasExecutingTasks = tasks.some(t => t.status === 'executing');
-    
+
     if (hasExecutingTasks) {
       const interval = setInterval(() => {
         loadTasks();
@@ -101,9 +103,9 @@ return dataset`);
           loadSelectedTask(selectedTaskId);
         }
       }, 2000); // Poll every 2 seconds
-      
+
       setPollingInterval(interval);
-      
+
       return () => {
         clearInterval(interval);
         setPollingInterval(null);
@@ -175,6 +177,20 @@ return dataset`);
     if (selectedTaskId && !isEditing) setIsEditing(true);
   };
 
+  const getStatusBadge = (status: string) => {
+    const statusConfig = {
+      draft: 'bg-gray-100 text-gray-800',
+      executing: 'bg-yellow-100 text-yellow-800',
+      completed: 'bg-green-100 text-green-800',
+      error: 'bg-red-100 text-red-800',
+      frozen: 'bg-blue-100 text-blue-800',
+    };
+    return (
+      statusConfig[status as keyof typeof statusConfig] ||
+      'bg-gray-100 text-gray-800'
+    );
+  };
+
   const handleSave = async () => {
     if (!name.trim() || !script.trim()) return;
 
@@ -217,11 +233,13 @@ return dataset`);
         setSelectedTask({
           ...selectedTask,
           executionOutput: null,
-          status: 'executing'
+          status: 'executing',
         });
       }
-      
-      const result = await trpc.datasetGenerationTaskService.execute.mutate({ id: selectedTaskId });
+
+      const result = await trpc.datasetGenerationTaskService.execute.mutate({
+        id: selectedTaskId,
+      });
       console.log('Execution result:', result);
       await loadSelectedTask(selectedTaskId);
       await loadTasks();
@@ -239,7 +257,9 @@ return dataset`);
 
     setIsLoading(true);
     try {
-      await trpc.datasetGenerationTaskService.delete.mutate({ id: selectedTaskId });
+      await trpc.datasetGenerationTaskService.delete.mutate({
+        id: selectedTaskId,
+      });
       await loadTasks();
       resetForm();
     } catch (error) {
@@ -254,17 +274,18 @@ return dataset`);
 
     setIsLoading(true);
     try {
-      const newTask = await trpc.datasetGenerationTaskService.createNewVersion.mutate({
-        frozenTaskId: selectedTaskId,
-        updates: {
-          // Keep the same details by default, user can modify after creation
-          name: selectedTask.name,
-          description: selectedTask.description,
-          script: selectedTask.script,
-          tags: selectedTask.tags,
-        },
-      });
-      
+      const newTask =
+        await trpc.datasetGenerationTaskService.createNewVersion.mutate({
+          frozenTaskId: selectedTaskId,
+          updates: {
+            // Keep the same details by default, user can modify after creation
+            name: selectedTask.name,
+            description: selectedTask.description,
+            script: selectedTask.script,
+            tags: selectedTask.tags,
+          },
+        });
+
       // Switch to the new task
       setSelectedTaskId(newTask.id);
       await loadTasks();
@@ -275,328 +296,119 @@ return dataset`);
     }
   };
 
-  const getStatusBadge = (status: string) => {
-    const statusConfig = {
-      draft: 'bg-gray-100 text-gray-800',
-      executing: 'bg-yellow-100 text-yellow-800',
-      completed: 'bg-green-100 text-green-800',
-      error: 'bg-red-100 text-red-800',
-      frozen: 'bg-blue-100 text-blue-800',
-    };
-    return statusConfig[status as keyof typeof statusConfig] || 'bg-gray-100 text-gray-800';
-  };
+  const canEdit =
+    !selectedTask ||
+    selectedTask?.status === 'draft' ||
+    selectedTask?.status === 'error';
+  const canExecute = Boolean(
+    selectedTask &&
+      (selectedTask.status === 'draft' ||
+        selectedTask.status === 'error' ||
+        selectedTask.status === 'frozen') &&
+      !isLoading
+  );
+  const canDelete = Boolean(selectedTask && selectedTask.status !== 'frozen');
 
-  const canEdit = !selectedTask || selectedTask?.status === 'draft' || selectedTask?.status === 'error';
-  const canExecute = selectedTask && (selectedTask.status === 'draft' || selectedTask.status === 'error' || selectedTask.status === 'frozen') && !isLoading;
-  const canDelete = selectedTask && selectedTask.status !== 'frozen';
-
-  return (
-    <div className="flex h-full bg-gray-100">
-      {/* Sidebar - Tasks List */}
-      <div className="w-1/3 bg-white border-r border-gray-200 p-4 overflow-y-auto">
-        <div className="flex justify-between items-center mb-4">
-          <h2 className="text-lg font-semibold">Dataset Generation Tasks</h2>
-          <button
-            onClick={resetForm}
-            className="px-3 py-1 bg-blue-500 text-white rounded hover:bg-blue-600 text-sm"
-          >
-            New Task
-          </button>
-        </div>
-
-        <div className="space-y-3">
-          {tasks.map(task => (
-            <div
-              key={task.id}
-              onClick={() => setSelectedTaskId(task.id)}
-              className={`p-3 border rounded cursor-pointer ${
-                selectedTaskId === task.id
-                  ? 'border-blue-500 bg-blue-50'
-                  : 'border-gray-200 hover:border-gray-300'
-              }`}
-            >
-              <div className="flex justify-between items-start mb-2">
-                <div className="font-medium">{task.name}</div>
-                <span className={`px-2 py-1 text-xs rounded ${getStatusBadge(task.status)}`}>
-                  {task.status}
-                </span>
-              </div>
-              
-              <div className="text-sm text-gray-600 mb-2">
-                {task.description}
-              </div>
-              
-              {/* Version and Dataset Info */}
-              <div className="flex justify-between items-center text-xs text-gray-500 mb-1">
-                <div className="flex items-center space-x-2">
-                  <span>v{task.version}</span>
-                  {task.frozenFromTaskId && (
-                    <span className="text-purple-600 font-medium">
-                      ↻ derived
-                    </span>
-                  )}
-                </div>
-                {task.generatedDatasets.length > 0 && (
-                  <span className="text-green-600 font-medium">{task.generatedDatasets.length} dataset(s)</span>
-                )}
-              </div>
-              
-              {/* Tags */}
-              {task.tags && task.tags.length > 0 && (
-                <div className="flex flex-wrap gap-1 mt-2">
-                  {task.tags.slice(0, 3).map(tag => (
-                    <span
-                      key={tag}
-                      className="px-2 py-1 text-xs bg-gray-100 text-gray-700 rounded"
-                    >
-                      {tag}
-                    </span>
-                  ))}
-                  {task.tags.length > 3 && (
-                    <span className="text-xs text-gray-500">
-                      +{task.tags.length - 3} more
-                    </span>
-                  )}
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Main Content */}
-      <div className="flex-1 flex flex-col">
-        {/* Header */}
-        <div className="bg-white border-b border-gray-200 p-4">
-          <div className="space-y-4">
-            {/* Name and Description */}
-            <div className="flex space-x-4">
-              <input
-                type="text"
-                placeholder="Task name"
-                value={name}
-                onChange={e => {
-                  setName(e.target.value);
-                  if (selectedTaskId && !isEditing) setIsEditing(true);
-                }}
-                disabled={!canEdit}
-                className="px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
-              />
-              <input
-                type="text"
-                placeholder="Description"
-                value={description}
-                onChange={e => {
-                  setDescription(e.target.value);
-                  if (selectedTaskId && !isEditing) setIsEditing(true);
-                }}
-                disabled={!canEdit}
-                className="flex-1 px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
-              />
-            </div>
-
-            {/* Tags */}
-            <div>
-              <div className="flex space-x-2 mb-2">
-                <input
-                  type="text"
-                  placeholder="Add tag..."
-                  value={tagInput}
-                  onChange={e => setTagInput(e.target.value)}
-                  onKeyPress={e => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      handleAddTag();
-                    }
-                  }}
-                  disabled={!canEdit}
-                  className="px-3 py-1 text-sm border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
-                />
-                <button
-                  onClick={handleAddTag}
-                  disabled={!canEdit}
-                  className="px-3 py-1 text-sm bg-gray-500 text-white rounded hover:bg-gray-600 disabled:bg-gray-300"
-                >
-                  Add Tag
-                </button>
-              </div>
-              
-              {tags.length > 0 && (
-                <div className="flex flex-wrap gap-2">
-                  {tags.map(tag => (
-                    <span
-                      key={tag}
-                      className="inline-flex items-center px-2 py-1 text-sm bg-blue-100 text-blue-800 rounded"
-                    >
-                      {tag}
-                      {canEdit && (
-                        <button
-                          onClick={() => handleRemoveTag(tag)}
-                          className="ml-1 text-blue-600 hover:text-blue-800"
-                        >
-                          ×
-                        </button>
-                      )}
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Action Buttons */}
-            <div className="flex space-x-2">
-              {canEdit && (
-                <button
-                  onClick={handleSave}
-                  disabled={!name.trim() || !script.trim() || isLoading}
-                  className="px-4 py-2 bg-green-500 text-white rounded hover:bg-green-600 disabled:bg-gray-300"
-                >
-                  {isLoading
-                    ? 'Saving...'
-                    : selectedTaskId && isEditing
-                      ? 'Update'
-                      : 'Save'}
-                </button>
-              )}
-              
-              {canExecute && (
-                <button
-                  onClick={handleExecute}
-                  disabled={selectedTask?.status === 'executing' || isLoading}
-                  className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600 disabled:bg-gray-300"
-                >
-                  {selectedTask?.status === 'executing'
-                    ? 'Executing...'
-                    : selectedTask?.status === 'frozen'
-                      ? 'Re-run & Compare'
-                      : 'Execute Task'}
-                </button>
-              )}
-              
-              {selectedTask?.status === 'frozen' && (
-                <button
-                  onClick={handleCreateNewVersion}
-                  disabled={isLoading}
-                  className="px-4 py-2 bg-purple-500 text-white rounded hover:bg-purple-600 disabled:bg-gray-300"
-                >
-                  Create New Version
-                </button>
-              )}
-              
-              {canDelete && (
-                <button
-                  onClick={handleDelete}
-                  disabled={isLoading}
-                  className="px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600 disabled:bg-gray-300"
-                >
-                  Delete
-                </button>
-              )}
-
-              {selectedTask?.status === 'frozen' && (
-                <div className="px-4 py-2 bg-blue-100 text-blue-800 rounded text-sm">
-                  ❄️ Task is frozen after successful execution
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Content Area */}
-        <div className="flex-1 flex">
-          {/* Script Editor */}
-          <div className="w-1/2 p-4">
-            <h3 className="text-sm font-medium text-gray-700 mb-2">
-              Dataset Generation Script
-            </h3>
-            <div className="text-xs text-gray-500 mb-2">
-              Your script must return a RawDataset instance. Import it from vortex_dataset.
-            </div>
-            <textarea
-              value={script}
-              onChange={e => {
-                setScript(e.target.value);
+  const renderTabContent = () => {
+    switch (activeTab) {
+      case 'details':
+        return (
+          <div className="flex-1 overflow-auto p-6">
+            <TaskDetailsForm
+              formData={{ name, description, tags }}
+              onFormDataChange={data => {
+                if (data.name !== undefined) setName(data.name);
+                if (data.description !== undefined)
+                  setDescription(data.description);
+                if (data.tags !== undefined) setTags(data.tags);
                 if (selectedTaskId && !isEditing) setIsEditing(true);
               }}
-              disabled={!canEdit}
-              className="w-full h-full font-mono text-sm p-4 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
-              placeholder="# Your dataset generation script..."
+              canEdit={canEdit}
+              tagInput={tagInput}
+              onTagInputChange={setTagInput}
+              onAddTag={handleAddTag}
+              onRemoveTag={handleRemoveTag}
+              onSave={!selectedTaskId ? handleSave : undefined}
+              onCancel={!selectedTaskId ? resetForm : undefined}
+              isCreatingNewTask={!selectedTaskId}
+              isFormValid={Boolean(name.trim() && script.trim())}
+              isLoading={isLoading}
             />
           </div>
-
-          {/* Results Panel */}
-          <div className="w-1/2 p-4 bg-gray-50">
-            <div className="flex items-center justify-between mb-2">
-              <h3 className="text-sm font-medium text-gray-700">Execution Results</h3>
-              {selectedTask?.status === 'frozen' && selectedTask.generatedDatasets.length > 0 && (
-                <span className="text-sm text-green-600">
-                  ✅ {selectedTask.generatedDatasets.length} dataset(s) created
-                </span>
-              )}
-            </div>
-
-            {selectedTask?.status === 'executing' && (
-              <div className="text-yellow-600 mb-4">🔄 Executing task...</div>
-            )}
-
-            {/* Real-time execution output */}
-            {selectedTask && (selectedTask.status === 'executing' || selectedTask.executionOutput) && (
-              <div className="mb-4">
-                <h4 className="text-sm font-medium text-blue-700 mb-1">
-                  Execution Output:
-                </h4>
-                <div 
-                  ref={outputRef}
-                  className="bg-black text-green-400 p-3 border rounded text-xs font-mono whitespace-pre-wrap max-h-64 overflow-y-auto"
-                >
-                  {selectedTask.executionOutput || 'Starting execution...'}
-                  {selectedTask.status === 'executing' && (
-                    <span className="animate-pulse">█</span>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {selectedTask?.error && (
-              <div className="mb-4">
-                <h4 className="text-sm font-medium text-red-700 mb-1">Error:</h4>
-                <pre className="bg-red-50 p-3 border border-red-200 rounded text-sm font-mono whitespace-pre-wrap text-red-800">
-                  {selectedTask.error}
-                </pre>
-              </div>
-            )}
-
-            {selectedTask?.generatedDatasets && selectedTask.generatedDatasets.length > 0 && (
-              <div className="mb-4">
-                <h4 className="text-sm font-medium text-green-700 mb-1">
-                  Generated Datasets:
-                </h4>
-                <div className="bg-white p-3 border rounded text-sm space-y-2">
-                  {selectedTask.generatedDatasets.map(dataset => (
-                    <div key={dataset.id} className="flex justify-between items-center p-2 bg-gray-50 rounded">
-                      <span className="font-medium">{dataset.name}</span>
-                      <div className="flex items-center space-x-2">
-                        <span className={`px-2 py-1 text-xs rounded ${getStatusBadge(dataset.status)}`}>
-                          {dataset.status}
-                        </span>
-                        <span className="text-xs text-gray-500">
-                          {new Date(dataset.createdAt).toLocaleDateString()}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {!selectedTask && (
-              <div className="text-gray-500 text-sm">
-                Select a task from the sidebar or create a new one to see results here.
-              </div>
-            )}
+        );
+      case 'script':
+        return (
+          <div className="flex-1 overflow-hidden">
+            <ScriptEditor
+              script={script}
+              onChange={setScript}
+              canEdit={canEdit}
+              isEditing={isEditing}
+              selectedTaskId={selectedTaskId}
+              setIsEditing={setIsEditing}
+              title="Dataset Generation Script"
+              description="Write Python code to generate your dataset. The script should return a RawDataset object."
+            />
           </div>
-        </div>
+        );
+      case 'output':
+        return (
+          <div className="flex-1 overflow-hidden">
+            <TaskOutput
+              task={selectedTask}
+              outputRef={outputRef}
+              title="Execution Output"
+              emptyMessage="No output available. Execute the task to see results."
+            />
+          </div>
+        );
+      default:
+        return null;
+    }
+  };
+
+  return (
+    <MainContainer>
+      <div className="flex h-full">
+        {/* Sidebar - Tasks List */}
+        <DatasetTaskList
+          tasks={tasks}
+          selectedTaskId={selectedTaskId}
+          onTaskSelect={setSelectedTaskId}
+          onNewTask={resetForm}
+          getStatusBadge={getStatusBadge}
+        />
+
+        {/* Main Content */}
+        <MainContent>
+          <div className="flex flex-col h-full">
+            {/* Task Header */}
+            <TaskHeader
+              task={selectedTask}
+              isCreatingNewTask={!selectedTaskId}
+              isLoading={isLoading}
+              canEdit={canEdit}
+              canExecute={canExecute}
+              canDelete={canDelete}
+              canCreateNewVersion={selectedTask?.status === 'frozen'}
+              onExecute={handleExecute}
+              onCreateNewVersion={handleCreateNewVersion}
+              onDelete={handleDelete}
+            />
+
+            {/* Task Tabs */}
+            <TaskTabs
+              activeTab={activeTab}
+              onTabChange={(tab) => setActiveTab(tab as 'details' | 'script' | 'output')}
+              availableTabs={['details', 'script', 'output']}
+              isExecuting={selectedTask?.status === 'executing'}
+            />
+
+            {/* Tab Content */}
+            <div className="flex-1 overflow-hidden">{renderTabContent()}</div>
+          </div>
+        </MainContent>
       </div>
-    </div>
+    </MainContainer>
   );
 };

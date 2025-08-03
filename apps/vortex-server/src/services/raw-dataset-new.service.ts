@@ -23,12 +23,15 @@ export class RawDatasetService {
   async findById(id: number): Promise<RawDataset | null> {
     try {
       console.log(`[RawDatasetService] Finding dataset by id: ${id}`);
-      return await this.repository.findOne({ 
+      return await this.repository.findOne({
         where: { id },
         relations: ['sourceTask'],
       });
     } catch (error) {
-      console.error(`[RawDatasetService] Error in findById for id ${id}:`, error);
+      console.error(
+        `[RawDatasetService] Error in findById for id ${id}:`,
+        error
+      );
       throw error;
     }
   }
@@ -42,7 +45,10 @@ export class RawDatasetService {
         relations: ['sourceTask'],
       });
     } catch (error) {
-      console.error(`[RawDatasetService] Error in findByTaskId for taskId ${taskId}:`, error);
+      console.error(
+        `[RawDatasetService] Error in findByTaskId for taskId ${taskId}:`,
+        error
+      );
       throw error;
     }
   }
@@ -50,7 +56,7 @@ export class RawDatasetService {
   async delete(id: number): Promise<void> {
     try {
       console.log(`[RawDatasetService] Deleting dataset ${id}`);
-      
+
       const dataset = await this.findById(id);
       if (!dataset) {
         throw new Error('Dataset not found');
@@ -75,17 +81,21 @@ export class RawDatasetService {
 
   async getDatasetPreview(id: number, lines: number = 10): Promise<any> {
     try {
-      console.log(`[RawDatasetService] Getting preview for dataset ${id}, lines: ${lines}`);
-      
+      console.log(
+        `[RawDatasetService] Getting preview for dataset ${id}, lines: ${lines}`
+      );
+
       const dataset = await this.findById(id);
       if (!dataset?.filePath || dataset.status !== 'completed') {
-        console.error(`[RawDatasetService] Dataset ${id} not found or not completed. Status: ${dataset?.status}`);
+        console.error(
+          `[RawDatasetService] Dataset ${id} not found or not completed. Status: ${dataset?.status}`
+        );
         throw new Error('Dataset not found or not completed');
       }
 
       try {
         const content = await fs.readFile(dataset.filePath, 'utf-8');
-        
+
         if (dataset.format === 'csv') {
           const rows = content.split('\n').slice(0, lines + 1); // +1 for header
           return rows.join('\n');
@@ -96,15 +106,23 @@ export class RawDatasetService {
           }
           return data;
         }
-        
+
         // For other formats, return first N lines as text
         return content.split('\n').slice(0, lines).join('\n');
       } catch (error) {
-        console.error(`[RawDatasetService] Failed to read dataset file for dataset ${id}:`, error);
-        throw new Error(`Failed to read dataset file: ${error instanceof Error ? error.message : 'Unknown error'}`);
+        console.error(
+          `[RawDatasetService] Failed to read dataset file for dataset ${id}:`,
+          error
+        );
+        throw new Error(
+          `Failed to read dataset file: ${error instanceof Error ? error.message : 'Unknown error'}`
+        );
       }
     } catch (error) {
-      console.error(`[RawDatasetService] Error in getDatasetPreview for dataset ${id}:`, error);
+      console.error(
+        `[RawDatasetService] Error in getDatasetPreview for dataset ${id}:`,
+        error
+      );
       throw error;
     }
   }
