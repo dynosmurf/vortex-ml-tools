@@ -1,4 +1,4 @@
-import { Repository } from 'typeorm';
+import { Repository, In } from 'typeorm';
 import { AppDataSource } from '../data-source';
 import { DatasetTask, InputDatasetDependency } from '../entities/dataset-task.entity';
 import { RawDataset } from '../entities/raw-dataset.entity';
@@ -113,6 +113,9 @@ export class DatasetTaskService {
           }
         }
       }
+
+      // Freeze any tasks whose datasets are now being used as dependencies
+      await this.freezeTasksWithDependencies(task.inputDatasets);
     }
 
     return await this.repository.save(task);
@@ -162,6 +165,9 @@ export class DatasetTaskService {
           }
         }
       }
+
+      // Freeze any tasks whose datasets are now being used as dependencies
+      await this.freezeTasksWithDependencies(data.inputDatasets);
     }
 
     await this.repository.update(id, data);
@@ -216,6 +222,55 @@ export class DatasetTaskService {
     await this.repository.delete(id);
   }
 
+  /**
+   * Freeze tasks that have datasets being used as dependencies by other tasks
+   */
+  async freezeTasksWithDependencies(inputDatasets: { datasetId: number; version?: number }[]): Promise<void> {
+    console.log('[DatasetTaskService] Checking for tasks to freeze based on dataset dependencies');
+    
+    if (!inputDatasets || inputDatasets.length === 0) {
+      return;
+    }
+
+    // Get the dataset IDs we're depending on
+    const datasetIds = inputDatasets.map(input => input.datasetId).filter(id => id > 0);
+    
+    if (datasetIds.length === 0) {
+      return;
+    }
+
+    // Find the source task IDs for these datasets
+    const rawDatasetRepository = AppDataSource.getRepository(RawDataset);
+    const datasets = await rawDatasetRepository.find({
+      where: { id: In(datasetIds) },
+      select: ['id', 'sourceTaskId']
+    });
+
+    const sourceTaskIds = [...new Set(datasets.map(d => d.sourceTaskId))];
+    
+    if (sourceTaskIds.length === 0) {
+      return;
+    }
+
+    // Find tasks that are completed but not yet frozen
+    const tasksToFreeze = await this.repository.find({
+      where: { 
+        id: In(sourceTaskIds),
+        status: 'completed'
+      }
+    });
+
+    // Freeze these tasks since they now have dependencies
+    for (const task of tasksToFreeze) {
+      await this.repository.update(task.id, { status: 'frozen' });
+      console.log(`[DatasetTaskService] Froze task ${task.id} ("${task.name}") - datasets now have dependencies`);
+    }
+
+    if (tasksToFreeze.length > 0) {
+      console.log(`[DatasetTaskService] Froze ${tasksToFreeze.length} task(s) due to new dependencies`);
+    }
+  }
+
   async execute(id: number): Promise<RawDataset> {
     console.log(`[DatasetTaskService] Executing dataset task ${id}`);
 
@@ -228,7 +283,7 @@ export class DatasetTaskService {
       throw new Error('Task is already being executed');
     }
 
-    const isReExecution = task.status === 'frozen';
+    const isReExecution = task.status === 'frozen' || task.status === 'completed';
 
     // Update status to executing
     await this.repository.update(id, {
@@ -262,7 +317,7 @@ export class DatasetTaskService {
             previousDatasetId = latestDataset.id;
           } else {
             console.log(`[DatasetTaskService] Re-execution produced identical results, returning existing dataset`);
-            await this.repository.update(id, { status: 'frozen', error: null });
+            await this.repository.update(id, { status: 'completed', error: null });
             return latestDataset;
           }
         }
@@ -286,9 +341,10 @@ export class DatasetTaskService {
         previousDatasetId: previousDatasetId,
       });
 
-      // Freeze the task
+      // Keep the task in completed status instead of freezing it immediately
+      // Tasks will only be frozen when another task creates a dependency on their datasets
       await this.repository.update(id, {
-        status: 'frozen',
+        status: 'completed',
         error: null,
       });
 
@@ -300,7 +356,7 @@ export class DatasetTaskService {
       return dataset;
     } catch (error) {
       await this.repository.update(id, {
-        status: isReExecution ? 'frozen' : 'error',
+        status: 'error',
         error: error instanceof Error ? error.message : 'Unknown error',
       });
       throw error;
@@ -448,7 +504,7 @@ export class DatasetTaskService {
           } catch (updateError) {
             console.warn('Failed to update final execution output:', updateError);
           }
-          reject(new Error(`Script execution failed: ${stderr}`));
+          reject(new Error(`Script execution failed: ${stdout}, ${stderr}`));
           return;
         }
 

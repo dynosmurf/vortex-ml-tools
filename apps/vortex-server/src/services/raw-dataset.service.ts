@@ -41,6 +41,8 @@ export class RawDatasetService {
         order: { createdAt: 'DESC' },
       });
 
+      console.log('[RawDatasetService] Found datasets:', datasets.length);
+
       // Load source tasks dynamically based on sourceType
       for (const dataset of datasets) {
         await this.loadSourceTask(dataset);
@@ -188,7 +190,7 @@ export const rawDatasetServiceTrpc = {
           status: z.enum(['completed', 'error']),
           error: z.string().nullable(),
           metadata: z.record(z.any()).nullable(),
-          schema: z.record(z.string()).nullable(),
+          schema: z.record(z.any()).nullable(),
           format: z.string().nullable(),
           filePath: z.string(),
           executionTime: z.number().nullable(),
@@ -223,7 +225,7 @@ export const rawDatasetServiceTrpc = {
           status: z.enum(['completed', 'error']),
           error: z.string().nullable(),
           metadata: z.record(z.any()).nullable(),
-          schema: z.record(z.string()).nullable(),
+          schema: z.record(z.any()).nullable(),
           format: z.string().nullable(),
           filePath: z.string(),
           executionTime: z.number().nullable(),
@@ -258,7 +260,7 @@ export const rawDatasetServiceTrpc = {
           status: z.enum(['completed', 'error']),
           error: z.string().nullable(),
           metadata: z.record(z.any()).nullable(),
-          schema: z.record(z.string()).nullable(),
+          schema: z.record(z.any()).nullable(),
           format: z.string().nullable(),
           filePath: z.string(),
           executionTime: z.number().nullable(),

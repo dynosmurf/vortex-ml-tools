@@ -14,7 +14,6 @@ export const DatasetTaskTabs: React.FC<DatasetTaskTabsProps> = ({
     { id: 'details', label: 'Details' },
     { id: 'inputs', label: 'Inputs' },
     { id: 'script', label: 'Python Script' },
-    { id: 'history', label: 'Console' },
   ];
 
   return (

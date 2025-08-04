@@ -1,12 +1,12 @@
 import React from 'react';
-import { DatasetTask } from '../UnifiedDatasetTaskManager';
+import { DatasetTask } from '../task-management/TaskEditor';
 
 interface TaskActionButtonsProps {
   task: DatasetTask | null;
   showCreateForm: boolean;
   canEdit: boolean;
-  onSave: () => void;
-  onCancel: () => void;
+  onCreate: () => void;
+  onCancel?: () => void;
   onExecute: () => void;
   onDelete: () => void;
   onCreateNewVersion: () => void;
@@ -15,8 +15,7 @@ interface TaskActionButtonsProps {
 export const TaskActionButtons: React.FC<TaskActionButtonsProps> = ({
   task,
   showCreateForm,
-  canEdit,
-  onSave,
+  onCreate,
   onCancel,
   onExecute,
   onDelete,
@@ -33,7 +32,7 @@ export const TaskActionButtons: React.FC<TaskActionButtonsProps> = ({
           Cancel
         </button>
         <button
-          onClick={onSave}
+          onClick={onCreate}
           className="px-4 py-2 text-sm font-medium text-white bg-blue-600 border border-transparent rounded-md shadow-sm hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
         >
           Create Task
@@ -54,12 +53,12 @@ export const TaskActionButtons: React.FC<TaskActionButtonsProps> = ({
         </button>
       )}
 
-      {(task.status === 'draft' || task.status === 'frozen' || task.status === 'error') && (
+      {(task.status === 'draft' || task.status === 'completed' || task.status === 'frozen' || task.status === 'error') && (
         <button
           onClick={onExecute}
           className="px-3 py-1.5 text-sm font-medium text-white bg-green-600 border border-transparent rounded-md hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500"
         >
-          {task.status === 'frozen' ? 'Run' : task.status === 'error' ? 'Retry' : 'Execute'}
+          {task.status === 'frozen' ? 'Run' : task.status === 'error' ? 'Retry' : task.status === 'completed' ? 'Re-run' : 'Execute'}
         </button>
       )}
 
@@ -74,23 +73,6 @@ export const TaskActionButtons: React.FC<TaskActionButtonsProps> = ({
           </svg>
           Executing...
         </button>
-      )}
-
-      {canEdit && (
-        <>
-          <button
-            onClick={onSave}
-            className="px-3 py-1.5 text-sm font-medium text-white bg-blue-600 border border-transparent rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
-          >
-            Update
-          </button>
-          <button
-            onClick={onCancel}
-            className="px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
-          >
-            Cancel
-          </button>
-        </>
       )}
 
       <button

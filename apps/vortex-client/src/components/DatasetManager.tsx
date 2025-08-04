@@ -65,7 +65,7 @@ const DatasetManager: React.FC = () => {
                   </p>
 
                   <div className="flex flex-wrap gap-2 mb-4">
-                    {selectedDataset.tags.map(tag => (
+                    {selectedDataset.tags && selectedDataset.tags.map(tag => (
                       <span
                         key={tag}
                         className="px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-sm"
@@ -174,18 +174,9 @@ const DatasetManager: React.FC = () => {
                       Schema
                     </h3>
                     <div className="bg-gray-50 border border-gray-200 rounded-lg p-4">
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-sm">
-                        {Object.entries(selectedDataset.schema).map(
-                          ([column, type]) => (
-                            <div key={column} className="flex justify-between">
-                              <span className="font-medium text-gray-700">
-                                {column}:
-                              </span>
-                              <span className="text-gray-600">{type}</span>
-                            </div>
-                          )
-                        )}
-                      </div>
+                      <pre className="text-sm text-gray-700 whitespace-pre-wrap overflow-auto">
+                        {JSON.stringify(selectedDataset.schema, null, 2)}
+                      </pre>
                     </div>
                   </div>
                 )}

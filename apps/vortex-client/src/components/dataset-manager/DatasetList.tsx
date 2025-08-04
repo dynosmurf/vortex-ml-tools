@@ -6,16 +6,24 @@ export interface RawDataset {
   id: number;
   name: string;
   description: string;
-  tags: string[];
+  tags: string[] | null;
   status: 'completed' | 'error';
   error: string | null;
   executionOutput?: string | null;
   metadata?: Record<string, unknown> | null;
-  schema?: Record<string, string> | null;
+  schema?: Record<string, unknown> | null;
   format?: string | null;
   filePath?: string | null;
   executionTime: number | null;
   fileSize?: number | null;
+  sourceTaskId: number;
+  version: number;
+  previousDatasetId: number | null;
+  sourceTask?: {
+    id: number;
+    name: string;
+    version: number;
+  };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -57,10 +65,13 @@ export const DatasetList: React.FC<DatasetListProps> = ({
                 id={dataset.id}
                 name={dataset.name}
                 status={dataset.status}
-                tags={dataset.tags}
+                version={dataset.version}
+                tags={dataset.tags || undefined}
                 isSelected={selectedDataset?.id === dataset.id}
                 fileSize={dataset.fileSize}
                 createdAt={dataset.createdAt}
+                sourceTaskName={dataset.sourceTask?.name}
+                sourceTaskVersion={dataset.sourceTask?.version}
                 datasetType="raw"
                 onClick={() => onDatasetSelect(dataset)}
               />

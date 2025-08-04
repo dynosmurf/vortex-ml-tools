@@ -30,7 +30,7 @@ export class RawDataset {
   metadata!: Record<string, any> | null;
 
   @Column({ type: 'json', nullable: true })
-  schema!: Record<string, string> | null;
+  schema!: Record<string, any> | null;
 
   @Column({ type: 'varchar', length: 50, nullable: true })
   format!: string | null;

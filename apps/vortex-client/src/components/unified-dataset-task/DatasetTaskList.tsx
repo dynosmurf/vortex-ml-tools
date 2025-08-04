@@ -1,5 +1,5 @@
 import React from 'react';
-import { DatasetTask } from '../UnifiedDatasetTaskManager';
+import { DatasetTask } from '../task-management/TaskEditor';
 import { TaskCard } from '../cards/TaskCard';
 
 interface DatasetTaskListProps {

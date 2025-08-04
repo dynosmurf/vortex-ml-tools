@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import DatasetManager from '../components/DatasetManager';
-import UnifiedDatasetTaskManager from '../components/UnifiedDatasetTaskManager';
+import TaskManagerPage from '../components/task-management/TaskManagerPage';
 
 export function DashboardPage() {
   const [activeTab, setActiveTab] = useState<
@@ -41,7 +41,7 @@ export function DashboardPage() {
 
       {/* Tab Content */}
       <div className="flex-1 overflow-hidden">
-        {activeTab === 'dataset-tasks' && <UnifiedDatasetTaskManager />}
+        {activeTab === 'dataset-tasks' && <TaskManagerPage />}
         {activeTab === 'datasets' && <DatasetManager />}
       </div>
     </div>
