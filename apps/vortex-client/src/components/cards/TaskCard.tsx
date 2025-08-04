@@ -115,10 +115,6 @@ export const TaskCard: React.FC<TaskCardProps> = ({
           </div>
         </div>
 
-        {/* Creation Date in top right */}
-        <div className="text-xs text-gray-500 ml-2">
-          {formatDate(createdAt)}
-        </div>
       </div>
 
       {/* Version and Metadata */}
@@ -128,7 +124,10 @@ export const TaskCard: React.FC<TaskCardProps> = ({
             <span className="text-purple-600 font-medium">↻ derived</span>
           )}
         </div>
-        <div className="flex items-center space-x-2">
+        <div className="flex w-full items-center justify-between">
+        <div className="text-xs text-gray-500 mr-2">
+          {formatDate(createdAt)}
+        </div>
           {datasetCount !== undefined && datasetCount > 0 && (
             <span className="text-green-600 font-medium">
               {datasetCount} dataset(s)

@@ -181,10 +181,10 @@ export const DatasetCard: React.FC<DatasetCardProps> = ({
 
       {/* Metadata */}
       <div className="flex items-center justify-between text-xs text-gray-500">
+        <div>{formatDate(createdAt)}</div>
         <div className="flex items-center space-x-2">
           {fileSize && <span>{formatFileSize(fileSize)}</span>}
         </div>
-        <div>{formatDate(createdAt)}</div>
       </div>
     </div>
   );

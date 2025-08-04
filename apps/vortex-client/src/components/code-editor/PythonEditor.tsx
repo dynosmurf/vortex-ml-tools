@@ -167,7 +167,7 @@ export const PythonEditor: React.FC<PythonEditorProps> = ({
   };
 
   return (
-    <div className="w-full relative my-4 bg-white">
+    <>
       <Editor
         height={height}
         defaultLanguage="python"
@@ -179,14 +179,18 @@ export const PythonEditor: React.FC<PythonEditorProps> = ({
           readOnly: disabled,
           automaticLayout: true,
           fontSize: 12,
+          padding: {
+            top: 10,
+            bottom: 10,
+          },
           scrollbar: {
             vertical: 'auto',
             horizontal: 'auto',
             useShadows: false,
             verticalHasArrows: false,
             horizontalHasArrows: false,
-            verticalScrollbarSize: 10,
-            horizontalScrollbarSize: 10
+            verticalScrollbarSize: 8,
+            horizontalScrollbarSize: 8 
           }
         }}
         loading={
@@ -203,6 +207,6 @@ export const PythonEditor: React.FC<PythonEditorProps> = ({
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 };

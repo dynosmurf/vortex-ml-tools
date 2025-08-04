@@ -2,6 +2,13 @@ import React, { useEffect, useRef, useState } from 'react';
 import { DatasetTask } from '../task-management/TaskEditor';
 import { trpc } from '../../api';
 import { PythonEditor } from '../code-editor/PythonEditor';
+import { Panel, PanelHeader, PanelContent, PanelFooter } from '../layout';
+import { 
+  DatasetPreviewTabs, 
+  DatasetSchemaTab, 
+  DatasetPreviewTab,
+  DatasetPreviewTabType 
+} from '../dataset-preview';
 
 interface ScriptTabProps {
   script: string;
@@ -27,6 +34,7 @@ export const ScriptTab: React.FC<ScriptTabProps> = ({
   } | null>(null);
   const [isLoadingPreview, setIsLoadingPreview] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  const [activePreviewTab, setActivePreviewTab] = useState<DatasetPreviewTabType>('schema');
 
   const openDatasetPreview = async (dataset: { id: number; name: string }) => {
     setPreviewDataset(dataset);
@@ -52,6 +60,7 @@ export const ScriptTab: React.FC<ScriptTabProps> = ({
     setPreviewDataset(null);
     setPreviewData(null);
     setPreviewError(null);
+    setActivePreviewTab('schema');
   };
 
   // Auto-scroll to bottom when output updates
@@ -97,16 +106,18 @@ export const ScriptTab: React.FC<ScriptTabProps> = ({
   };
 
   return (
-    <div className="flex">
-      {/* Script Editor - Left Side */}
-      <div className="w-1/2 border-r border-gray-200 flex flex-col">
-        <div className="p-4 border-b border-gray-200 bg-gray-50">
-          <h3 className="text-lg font-medium text-gray-900">Python Script</h3>
-          <p className="text-sm text-gray-600 mt-1">
-            Write your task script using the Task API
-          </p>
-        </div>
-        <div className="flex-1 p-4">
+    <div className="h-full flex">
+      {/* Script Editor - Left Panel */}
+      <Panel size="lg">
+        <PanelHeader>
+          <div>
+            <h3 className="text-lg font-medium text-gray-900">Python Script</h3>
+            <p className="text-sm text-gray-600 mt-1">
+              Write your task script using the Task API
+            </p>
+          </div>
+        </PanelHeader>
+        <PanelContent padding="none" scrollable={false}>
           <PythonEditor
             value={script}
             onChange={onChange}
@@ -137,14 +148,19 @@ result = RawDataset(
 task.output(result)
 print("Task completed successfully!")`}
           />
-        </div>
-      </div>
+        </PanelContent>
+      </Panel>
 
-      {/* Console Output - Right Side */}
-      <div className="w-1/2 flex flex-col">
-        <div className="p-4 border-b border-gray-200 bg-gray-50">
+      {/* Console Output - Right Panel */}
+      <Panel size="lg">
+        <PanelHeader>
           <div className="flex items-center justify-between">
-            <h3 className="text-lg font-medium text-gray-900">Execution Console</h3>
+            <div>
+              <h3 className="text-lg font-medium text-gray-900">Execution Console</h3>
+              <p className="text-sm text-gray-600 mt-1">
+                Real-time output from script execution
+              </p>
+            </div>
             {task && (
               <span className={`inline-flex px-2 py-1 text-xs font-medium rounded-full ${getStatusColor(task.status)}`}>
                 {task.status === 'executing' && (
@@ -157,12 +173,8 @@ print("Task completed successfully!")`}
               </span>
             )}
           </div>
-          <p className="text-sm text-gray-600 mt-1">
-            Real-time output from script execution
-          </p>
-        </div>
-        
-        <div className="flex-1 overflow-hidden">
+        </PanelHeader>
+        <PanelContent padding="none">
           {task?.executionOutput || task?.error || task?.status === 'executing' ? (
             <div 
               ref={outputRef}
@@ -237,11 +249,11 @@ print("Task completed successfully!")`}
               </div>
             </div>
           )}
-        </div>
-
-        {/* Generated Datasets */}
+        </PanelContent>
+        
+        {/* Generated Datasets Footer */}
         {task?.generatedDatasets && task.generatedDatasets.length > 0 && (
-          <div className="border-t border-gray-200 bg-green-50 p-3">
+          <PanelFooter className="bg-green-50">
             <h4 className="text-sm font-medium text-green-800 mb-2">
               📊 Generated Datasets ({task.generatedDatasets.length})
             </h4>
@@ -274,15 +286,15 @@ print("Task completed successfully!")`}
                 </div>
               ))}
             </div>
-          </div>
+          </PanelFooter>
         )}
-      </div>
+      </Panel>
 
       {/* Dataset Preview Modal */}
       {previewDataset && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg shadow-xl max-w-4xl w-full mx-4 max-h-[80vh] overflow-hidden">
-            <div className="flex items-center justify-between p-4 border-b border-gray-200">
+          <div className="bg-white rounded-lg shadow-xl max-w-6xl w-full mx-4 max-h-[85vh] overflow-hidden flex flex-col">
+            <div className="flex items-center justify-between p-4 border-b border-gray-200 flex-shrink-0">
               <h3 className="text-lg font-medium text-gray-900">
                 Dataset Preview: {previewDataset.name}
               </h3>
@@ -296,7 +308,14 @@ print("Task completed successfully!")`}
               </button>
             </div>
 
-            <div className="p-4 overflow-auto max-h-[calc(80vh-120px)]">
+            {/* Tabs Navigation */}
+            <DatasetPreviewTabs 
+              activeTab={activePreviewTab} 
+              onTabChange={setActivePreviewTab} 
+            />
+
+            {/* Tab Content */}
+            <div className="flex-1 overflow-auto p-4">
               {isLoadingPreview && (
                 <div className="flex items-center justify-center py-8">
                   <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
@@ -321,70 +340,31 @@ print("Task completed successfully!")`}
               )}
 
               {previewData && !isLoadingPreview && !previewError && (
-                <div className="space-y-4">
-                  {/* Data Summary */}
-                  {previewData.summary && (
-                    <div className="bg-gray-50 rounded-lg p-3">
-                      <h4 className="text-sm font-medium text-gray-700 mb-2">Dataset Summary</h4>
-                      <div className="text-xs text-gray-600 space-y-1">
-                        {previewData.summary.total_rows && (
-                          <div>Total rows: {previewData.summary.total_rows.toLocaleString()}</div>
-                        )}
-                        {previewData.summary.columns && (
-                          <div>Columns: {previewData.summary.columns}</div>
-                        )}
-                      </div>
-                    </div>
+                <>
+                  {activePreviewTab === 'schema' && (
+                    <DatasetSchemaTab 
+                      data={previewData.data} 
+                      summary={previewData.summary} 
+                    />
                   )}
+                  {activePreviewTab === 'preview' && (
+                    <DatasetPreviewTab data={previewData.data} />
+                  )}
+                </>
+              )}
 
-                  {/* Preview Data */}
-                  {previewData.data && Array.isArray(previewData.data) && previewData.data.length > 0 && (
-                    <div>
-                      <h4 className="text-sm font-medium text-gray-700 mb-2">Data Preview (first 20 rows)</h4>
-                      <div className="overflow-x-auto border border-gray-200 rounded-lg">
-                        <table className="min-w-full divide-y divide-gray-200">
-                          <thead className="bg-gray-50">
-                            <tr>
-                              {Object.keys(previewData.data[0]).map((column) => (
-                                <th
-                                  key={column}
-                                  className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
-                                >
-                                  {column}
-                                </th>
-                              ))}
-                            </tr>
-                          </thead>
-                          <tbody className="bg-white divide-y divide-gray-200">
-                            {previewData.data.map((row: Record<string, unknown>, index: number) => (
-                              <tr key={index} className={index % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
-                                {Object.values(row).map((value, cellIndex) => (
-                                  <td key={cellIndex} className="px-3 py-2 text-xs text-gray-900 max-w-xs truncate">
-                                    {value !== null && value !== undefined ? String(value) : ''}
-                                  </td>
-                                ))}
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Raw Data Fallback */}
-                  {previewData && !previewData.data && (
-                    <div>
-                      <h4 className="text-sm font-medium text-gray-700 mb-2">Raw Preview Data</h4>
-                      <pre className="bg-gray-100 p-3 rounded text-xs overflow-auto max-h-64">
-                        {JSON.stringify(previewData, null, 2)}
-                      </pre>
-                    </div>
-                  )}
+              {/* Raw Data Fallback */}
+              {previewData && !previewData.data && !isLoadingPreview && !previewError && (
+                <div>
+                  <h4 className="text-sm font-medium text-gray-700 mb-2">Raw Preview Data</h4>
+                  <pre className="bg-gray-100 p-3 rounded text-xs overflow-auto max-h-64">
+                    {JSON.stringify(previewData, null, 2)}
+                  </pre>
                 </div>
               )}
             </div>
 
-            <div className="flex justify-end p-4 border-t border-gray-200">
+            <div className="flex justify-end p-4 border-t border-gray-200 flex-shrink-0">
               <button
                 onClick={closePreview}
                 className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50"

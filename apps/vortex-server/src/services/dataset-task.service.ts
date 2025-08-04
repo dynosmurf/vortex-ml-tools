@@ -654,7 +654,7 @@ class InputDataset:
         """Lazily load and return the dataset."""
         if self._data is None:
             if self.format.lower() == 'csv':
-                self._data = pd.read_csv(self.file_path)
+                self._data = pd.read_csv(self.file_path, low_memory=False)
             elif self.format.lower() == 'parquet':
                 self._data = pd.read_parquet(self.file_path)
             elif self.format.lower() == 'json':
