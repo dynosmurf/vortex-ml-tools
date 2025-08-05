@@ -27,8 +27,8 @@ def vortex_print(*args, **kwargs):
 print = vortex_print
 
 
-class RawDataset:
-    """Class representing a raw dataset that can be created and returned by task scripts."""
+class DataframeDataset:
+    """Class representing a dataframe dataset that can be created and returned by task scripts."""
     
     def __init__(self, name: str, description: str, data: pd.DataFrame, 
                  format: str = "csv", tags: Optional[List[str]] = None, 
@@ -71,6 +71,76 @@ class RawDataset:
             "shape": list(self.data.shape),
             "columns": list(self.data.columns),
             "dtypes": {col: str(dtype) for col, dtype in self.data.dtypes.items()}
+        }
+
+
+class JSONDataset:
+    """Class representing a JSON dataset that can be created and returned by task scripts."""
+    
+    def __init__(self, name: str, description: str, data: Union[str, Dict, List], 
+                 tags: Optional[List[str]] = None, 
+                 metadata: Optional[Dict[str, Any]] = None):
+        self.name = name
+        self.description = description
+        self.format = "json"
+        self.tags = tags or []
+        self.metadata = metadata or {}
+        
+        # Handle different input types
+        if isinstance(data, str):
+            # Validate that it's valid JSON
+            try:
+                json.loads(data)
+                self.data = data
+            except json.JSONDecodeError as e:
+                raise ValueError(f"Invalid JSON string provided: {e}")
+        elif isinstance(data, (dict, list)):
+            # Convert dict/list to JSON string
+            self.data = json.dumps(data, indent=2)
+        else:
+            raise ValueError(f"Unsupported data type for JSONDataset: {type(data)}. Must be str, dict, or list")
+    
+    def save_data(self, base_path: str) -> str:
+        """Save the JSON dataset to disk and return the actual file path."""
+        file_path = f"{base_path}.json"
+        
+        with open(file_path, 'w', encoding='utf-8') as f:
+            f.write(self.data)
+        
+        return file_path
+    
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert dataset information to dictionary for schema storage."""
+        # Parse JSON to get some basic info about structure
+        try:
+            parsed_data = json.loads(self.data)
+            if isinstance(parsed_data, dict):
+                schema_info = {
+                    "type": "object",
+                    "keys": list(parsed_data.keys()) if parsed_data else [],
+                    "key_count": len(parsed_data) if parsed_data else 0
+                }
+            elif isinstance(parsed_data, list):
+                schema_info = {
+                    "type": "array",
+                    "length": len(parsed_data),
+                    "sample_item_type": type(parsed_data[0]).__name__ if parsed_data else None
+                }
+            else:
+                schema_info = {
+                    "type": type(parsed_data).__name__
+                }
+        except json.JSONDecodeError:
+            schema_info = {"type": "invalid_json"}
+        
+        return {
+            "name": self.name,
+            "description": self.description,
+            "format": self.format,
+            "tags": self.tags,
+            "metadata": self.metadata,
+            "schema": schema_info,
+            "data_length": len(self.data)
         }
 
 
@@ -118,14 +188,14 @@ class Task:
         self.inputs = input_datasets
         self._outputs = []
     
-    def output(self, dataset: Union[RawDataset, List[RawDataset]]) -> None:
-        """Set the output dataset(s) for this task."""
+    def output(self, dataset: Union[DataframeDataset, JSONDataset, List[Union[DataframeDataset, JSONDataset]]]):
+        """Set the output dataset(s) for this task. Can accept DataframeDataset, JSONDataset, or a list of datasets."""
         if isinstance(dataset, list):
             self._outputs.extend(dataset)
         else:
             self._outputs.append(dataset)
     
-    def get_outputs(self) -> List[RawDataset]:
+    def get_outputs(self) -> List[Union[DataframeDataset, JSONDataset]]:
         """Get all output datasets."""
         return self._outputs
 
@@ -530,60 +600,97 @@ def initialize_viz_environment(viz_data: dict, input_datasets_data: List[Dict[st
     return viz
 
 
-def output_task_result(task: Task, working_directory: str):
-    """Process and output task results."""
+def output_task_result(task: Task, datasets_directory: str):
+    """Process and output task results to the configured datasets directory."""
     original_print("VORTEX_STATUS:User script completed, processing outputs...", flush=True)
     
     # Process outputs
     outputs = task.get_outputs()
     if not outputs:
-        raise ValueError("Task must call task.output() with at least one RawDataset")
+        raise ValueError("Task must call task.output() with at least one DataframeDataset or JSONDataset")
     
-    if len(outputs) > 1:
-        raise ValueError("Multiple outputs not yet supported, please provide a single RawDataset")
+    original_print(f"VORTEX_STATUS:Processing {len(outputs)} output dataset(s)...", flush=True)
     
-    result_dataset = outputs[0]
-    
-    # Validate that result is a RawDataset instance
-    if not isinstance(result_dataset, RawDataset):
-        raise ValueError(f"Task output must be a RawDataset instance, got {type(result_dataset)}")
-    
-    original_print("VORTEX_STATUS:Saving dataset...", flush=True)
-    
-    # Generate filename based on dataset name and timestamp
+    # Generate timestamp for this task execution
     import time
     timestamp = int(time.time() * 1000)
-    filename = f"{result_dataset.name}_task_{task.id}_{timestamp}"
-    output_dir = Path(working_directory) / "datasets" / f"task_{task.id}_{timestamp}"
+    output_dir = Path(datasets_directory) / f"task_{task.id}_{timestamp}"
     output_dir.mkdir(parents=True, exist_ok=True)
-    output_path = output_dir / filename
     
-    # Save the data
-    actual_file_path = result_dataset.save_data(str(output_path))
+    results = []
     
-    original_print("VORTEX_STATUS:Getting file information...", flush=True)
-    # Get file size
-    file_size = os.path.getsize(actual_file_path)
+    for i, result_dataset in enumerate(outputs):
+        # Validate that result is a DataframeDataset or JSONDataset instance
+        if not isinstance(result_dataset, (DataframeDataset, JSONDataset)):
+            raise ValueError(f"Task output {i+1} must be a DataframeDataset or JSONDataset instance, got {type(result_dataset)}")
+        
+        original_print(f"VORTEX_STATUS:Saving dataset {i+1}/{len(outputs)}: {result_dataset.name}...", flush=True)
+        
+        # Generate filename based on dataset name and index
+        filename = f"{result_dataset.name}_task_{task.id}_{timestamp}"
+        if len(outputs) > 1:
+            filename += f"_output_{i+1}"
+        
+        output_path = output_dir / filename
+        
+        # Save the data
+        actual_file_path = result_dataset.save_data(str(output_path))
+        
+        # Get file size
+        file_size = os.path.getsize(actual_file_path)
+        
+        # Prepare result metadata for this dataset
+        dataset_info = result_dataset.to_dict()
+        dataset_result = {
+            "name": result_dataset.name,
+            "description": result_dataset.description,
+            "tags": result_dataset.tags,
+            "metadata": result_dataset.metadata,
+            "schema": dataset_info.get("schema", dataset_info),  # Extract schema part or use full info for DataframeDataset
+            "format": result_dataset.format,
+            "filePath": actual_file_path,
+            "fileSize": file_size,
+            "outputIndex": i + 1
+        }
+        
+        results.append(dataset_result)
     
-    # Prepare result metadata
+    # Prepare the overall execution result
     execution_result = {
-        "name": result_dataset.name,
-        "description": result_dataset.description,
-        "tags": result_dataset.tags,
-        "metadata": result_dataset.metadata,
-        "schema": result_dataset.to_dict(),
-        "format": result_dataset.format,
         "success": True,
-        "filePath": actual_file_path,
-        "fileSize": file_size,
+        "outputCount": len(outputs),
+        "outputs": results,
         "executionTime": None  # Will be calculated by the service
     }
     
-    original_print("VORTEX_STATUS:Dataset generation completed!", flush=True)
+    # For backward compatibility, if there's only one output, include its properties at the root level
+    if len(outputs) == 1:
+        execution_result.update({
+            "name": results[0]["name"],
+            "description": results[0]["description"],
+            "tags": results[0]["tags"],
+            "metadata": results[0]["metadata"],
+            "schema": results[0]["schema"],
+            "format": results[0]["format"],
+            "filePath": results[0]["filePath"],
+            "fileSize": results[0]["fileSize"]
+        })
+    
+    original_print(f"VORTEX_STATUS:Dataset generation completed! Generated {len(outputs)} dataset(s)", flush=True)
     # Output the result as JSON for the parent process to parse
     original_print("VORTEX_RESULT_START", flush=True)
     original_print(json.dumps(execution_result), flush=True)
     original_print("VORTEX_RESULT_END", flush=True)
+
+
+# Backward compatibility function - deprecated
+def output_task_result_legacy(task: Task, working_directory: str):
+    """
+    DEPRECATED: Use output_task_result with datasets_directory parameter instead.
+    This function maintains backward compatibility by constructing the datasets path.
+    """
+    datasets_directory = os.path.join(working_directory, "datasets")
+    return output_task_result(task, datasets_directory)
 
 
 def output_visualization_result(viz: Viz, output_directory: str = None):
@@ -643,3 +750,7 @@ def handle_script_error(e):
     original_print(json.dumps(error_result), flush=True)
     original_print("VORTEX_RESULT_END", flush=True)
     sys.exit(1)
+
+
+# Backward compatibility alias
+RawDataset = DataframeDataset

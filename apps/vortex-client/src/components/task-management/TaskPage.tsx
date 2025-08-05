@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { trpc } from '../../api';
 import { LeftSidebar } from '../common/layout/LeftSidebar';
@@ -18,14 +18,6 @@ export const TaskPage: React.FC = () => {
   const [tasks, setTasks] = useState<DatasetTask[]>([]);
   const [selectedTask, setSelectedTask] = useState<DatasetTask | null>(null);
   const [showCreateForm, setShowCreateForm] = useState(false);
-  const [isPolling, setIsPolling] = useState(false);
-  const pollingIntervalRef = useRef<NodeJS.Timeout | null>(null);
-  const selectedTaskIdRef = useRef<number | null>(null);
-
-  // Update the ref when selectedTask changes
-  useEffect(() => {
-    selectedTaskIdRef.current = selectedTask?.id ?? null;
-  }, [selectedTask?.id]);
 
   // Load tasks
   const loadTasks = useCallback(async () => {
@@ -52,79 +44,6 @@ export const TaskPage: React.FC = () => {
     }
   }, [taskId, tasks]);
 
-  // Manual start/stop polling functions (for execute and cleanup)
-  const startPolling = useCallback(() => {
-    console.log('▶️ Manually starting polling...');
-    if (pollingIntervalRef.current) {
-      clearInterval(pollingIntervalRef.current);
-    }
-    
-    setIsPolling(true);
-    
-    let pollCount = 0;
-    
-    // Start polling immediately, then continue every 2 seconds
-    const pollOnce = async () => {
-      try {
-        pollCount++;
-        console.log(`🔄 Polling for executing tasks (attempt ${pollCount})...`);
-        // Get fresh task list to avoid stale closure
-        const freshTasks = await trpc.datasetTaskService.list.query();
-        
-        const executingTasks = freshTasks.filter(task => task.status === 'executing');
-        console.log(`📊 Found ${executingTasks.length} executing tasks:`, executingTasks.map(t => `${t.name} (${t.id})`));
-        
-        // Always update tasks with fresh data
-        setTasks(freshTasks);
-        
-        // Update selected task if we have one selected (regardless of execution status)
-        const selectedTaskId = selectedTaskIdRef.current;
-        if (selectedTaskId) {
-          const updatedSelectedTask = freshTasks.find(task => task.id === selectedTaskId);
-          if (updatedSelectedTask) {
-            console.log(`🎯 Updating selected task: ${updatedSelectedTask.name} (status: ${updatedSelectedTask.status})`);
-            setSelectedTask(updatedSelectedTask);
-          }
-        }
-        
-        return executingTasks.length;
-      } catch (error) {
-        console.error('Polling error:', error);
-        return 0; // Assume no executing tasks on error
-      }
-    };
-    
-    // Poll immediately first
-    pollOnce().then(() => {
-      // Set up interval for subsequent polls
-      pollingIntervalRef.current = setInterval(async () => {
-        const count = await pollOnce();
-        
-        // Only stop polling if no executing tasks found AND we've polled at least 5 times
-        // This gives the server time to update the status
-        if (count === 0 && pollCount >= 5) {
-          console.log('⏹️ No executing tasks after multiple polls, stopping polling');
-          setIsPolling(false);
-          if (pollingIntervalRef.current) {
-            clearInterval(pollingIntervalRef.current);
-            pollingIntervalRef.current = null;
-          }
-        }
-      }, 1000); // Poll every 1 second after the first immediate poll
-    });
-  }, []); // Empty deps - all values used are from refs or stable setters
-
-
-
-  // Cleanup polling on unmount
-  useEffect(() => {
-    return () => {
-      if (pollingIntervalRef.current) {
-        clearInterval(pollingIntervalRef.current);
-      }
-    };
-  }, []);
-
   const handleTaskSelect = useCallback((task: DatasetTask) => {
     // Navigate to the task with the current or default tab
     const currentTab = tab && ['details', 'inputs', 'script'].includes(tab) ? tab : 'details';
@@ -143,7 +62,7 @@ export const TaskPage: React.FC = () => {
       if (selectedTask && selectedTask.id === task.id) {
         setSelectedTask({
           ...selectedTask,
-          executionOutput: '',
+          executionOutput: [],
           error: null,
           status: 'executing'
         });
@@ -151,12 +70,7 @@ export const TaskPage: React.FC = () => {
       
       await trpc.datasetTaskService.execute.mutate({ id: task.id });
       
-      // Wait a moment for the server to update the task status, then start polling
-      console.log('🚀 Execution started, waiting for server to update status...');
-      setTimeout(() => {
-        console.log('🔄 Starting polling for real-time updates...');
-        startPolling();
-      }, 500); // Wait 500ms for server to process
+      console.log('🚀 Execution started successfully');
       
     } catch (error) {
       console.error('Failed to execute task:', error);
@@ -167,7 +81,7 @@ export const TaskPage: React.FC = () => {
           ...selectedTask,
           status: 'error',
           error: error instanceof Error ? error.message : 'Failed to start execution. Server returned an error.',
-          executionOutput: null
+          executionOutput: []
         });
       }
       
@@ -178,7 +92,7 @@ export const TaskPage: React.FC = () => {
               ...t, 
               status: 'error' as const,
               error: error instanceof Error ? error.message : 'Failed to start execution. Server returned an error.',
-              executionOutput: null
+              executionOutput: []
             }
           : t
       ));
@@ -246,7 +160,6 @@ export const TaskPage: React.FC = () => {
           key={selectedTask?.id || 'new-task-editor'}
           selectedTask={selectedTask}
           showCreateForm={showCreateForm}
-          isPolling={isPolling}
           initialTab={tab as TaskEditorTabType}
           onTaskUpdate={handleTaskUpdate}
           onTaskCreate={handleTaskCreate}

@@ -99,7 +99,7 @@ print(f"Generated dataset with {len(df)} rows and {len(df.columns)} columns")
 `,
       version: 1,
       error: null,
-      executionOutput: 'Generated dataset with 10 rows and 5 columns',
+      executionOutput: ['Generated dataset with 10 rows and 5 columns'],
       frozenFromTaskId: null,
       inputDatasets: null, // No input datasets for generation task
       rerunAutomatically: false,
@@ -134,7 +134,7 @@ print(f"Generated dataset v2 with {len(df)} rows and {len(df.columns)} columns")
 `,
       version: 2,
       error: null,
-      executionOutput: 'Generated dataset v2 with 10 rows and 5 columns',
+      executionOutput: ['Generated dataset v2 with 10 rows and 5 columns'],
       frozenFromTaskId: generationTask1.id,
       inputDatasets: null, // No input datasets for generation task
       rerunAutomatically: false,
@@ -273,12 +273,12 @@ for col in output_df.columns:
       ],
       version: 1,
       error: null,
-      executionOutput: `New feature columns:
+      executionOutput: [`New feature columns:
 - age: int64
 - income: int64
 - age_income_ratio: float64
 - is_high_income: int64
-- education_score: int64`,
+- education_score: int64`],
       frozenFromTaskId: null,
       rerunAutomatically: false,
       createdAt: new Date('2024-01-01T12:00:00Z'),
@@ -350,7 +350,7 @@ print(f"Finalized dataset with {len(final_df)} rows and {len(final_df.columns)} 
       tags: ['finalize', 'test'],
       status: 'frozen',
       error: null,
-      executionOutput: 'Finalized dataset with 10 rows and 8 columns',
+      executionOutput: ['Finalized dataset with 10 rows and 8 columns'],
       version: 1,
       frozenFromTaskId: null,
       inputDatasets: [
@@ -396,7 +396,7 @@ print(f"Finalized dataset with {len(final_df)} rows and {len(final_df.columns)} 
       tags: ['finalize', 'test'],
       status: 'frozen',
       error: null,
-      executionOutput: 'Finalized dataset with 10 rows and 8 columns',
+      executionOutput: ['Finalized dataset with 10 rows and 8 columns'],
       version: 1,
       frozenFromTaskId: null,
       inputDatasets: [

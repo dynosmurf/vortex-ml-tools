@@ -1,7 +1,4 @@
 import React from 'react';
-import { LeftSidebar } from '../common/layout/LeftSidebar';
-import { LeftSidebarHeader } from '../common/layout/LeftSidebarHeader';
-import { LeftSidebarContent } from '../common/layout/LeftSidebarContent';
 import { DatasetCard } from '../shared/DatasetCard';
 
 export interface RawDataset {
@@ -11,7 +8,7 @@ export interface RawDataset {
   tags: string[] | null;
   status: 'completed' | 'error';
   error: string | null;
-  executionOutput?: string | null;
+  executionOutput?: string[];
   metadata?: Record<string, unknown> | null;
   schema?: Record<string, unknown> | null;
   format?: string | null;
@@ -41,20 +38,9 @@ export const DatasetList: React.FC<DatasetListProps> = ({
   datasets,
   selectedDataset,
   onDatasetSelect,
-  isLoading,
 }) => {
   return (
-    <LeftSidebar width="lg">
-      <LeftSidebarHeader>
-        <div className="flex justify-between items-center">
-          <h2 className="text-lg font-semibold text-gray-900">Datasets</h2>
-          {isLoading && (
-            <div className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
-          )}
-        </div>
-      </LeftSidebarHeader>
 
-      <LeftSidebarContent>
         <div className="space-y-3">
           {datasets.length === 0 ? (
             <div className="text-center py-8 text-gray-500">
@@ -80,7 +66,6 @@ export const DatasetList: React.FC<DatasetListProps> = ({
             ))
           )}
         </div>
-      </LeftSidebarContent>
-    </LeftSidebar>
+
   );
 };

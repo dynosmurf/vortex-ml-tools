@@ -440,7 +440,7 @@ async function executeVisualizationScript(visualization: Visualization): Promise
     );
 
     // Prepare script execution environment
-    const scriptsDir = path.join(workingDirectory, 'scripts');
+    const scriptsDir = configService.getScriptsDirectory();
     await fs.mkdir(scriptsDir, { recursive: true });
 
     // Load input datasets
@@ -633,7 +633,7 @@ try:`;
 }
 
 function buildScriptFooter(visualization: Visualization, workingDirectory: string): string {
-  const outputDirectory = path.join(workingDirectory, 'visualizations');
+  const outputDirectory = configService.getVisualizationsDirectory();
   
   return `
     # Process outputs using utility function

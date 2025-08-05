@@ -44,8 +44,8 @@ export class DatasetTask {
   @Column({ type: 'text', nullable: true })
   error!: string | null;
 
-  @Column({ type: 'text', nullable: true })
-  executionOutput!: string | null;
+  @Column({ type: 'json', nullable: true })
+  executionOutput!: string[];
 
   @Column({ type: 'integer', default: 1 })
   version!: number;

@@ -47,7 +47,7 @@ export const TaskRuns: React.FC<TaskRuns> = ({ task }) => {
 
   // Auto-scroll to bottom when output updates
   useEffect(() => {
-    if (outputRef.current && task?.executionOutput) {
+    if (outputRef.current && task?.executionOutput && task.executionOutput.length > 0) {
       outputRef.current.scrollTop = outputRef.current.scrollHeight;
     }
   }, [task?.executionOutput]);
@@ -128,7 +128,7 @@ export const TaskRuns: React.FC<TaskRuns> = ({ task }) => {
 
         {/* Console Output */}
         <div className="flex-1 overflow-hidden">
-          {task.executionOutput || task.error ? (
+          {(task.executionOutput && task.executionOutput.length > 0) || task.error ? (
             <div 
               ref={outputRef}
               className="h-full overflow-auto bg-gray-900 text-green-400 font-mono text-sm p-4"
@@ -138,7 +138,7 @@ export const TaskRuns: React.FC<TaskRuns> = ({ task }) => {
                 color: '#00ff00'
               }}
             >
-              {task.executionOutput && (
+              {task.executionOutput && task.executionOutput.length > 0 && (
                 <div className="space-y-1">
                   <div className="text-cyan-400 font-bold">
                     $ Executing Task: {task.name}
@@ -146,7 +146,11 @@ export const TaskRuns: React.FC<TaskRuns> = ({ task }) => {
                   <div className="text-gray-400">
                     =====================================
                   </div>
-                  {formatOutput(task.executionOutput)}
+                  {task.executionOutput.map((line, index) => (
+                    <div key={index}>
+                      {formatOutput(line)}
+                    </div>
+                  ))}
                 </div>
               )}
               
@@ -168,7 +172,7 @@ export const TaskRuns: React.FC<TaskRuns> = ({ task }) => {
                 </div>
               )}
               
-              {task.status === 'frozen' && task.executionOutput && (
+              {task.status === 'frozen' && task.executionOutput && task.executionOutput.length > 0 && (
                 <div className="mt-4 text-green-400 font-bold">
                   ✅ Task completed successfully
                 </div>

@@ -5,13 +5,11 @@ import {
   Edge,
   Background,
   Controls,
-  MiniMap,
   useNodesState,
   useEdgesState,
   NodeTypes,
   addEdge,
   Connection,
-  Panel,
   Handle,
   Position,
 } from '@xyflow/react';
@@ -65,7 +63,7 @@ interface ApiVisualization {
   tags: string[] | null;
   script: string;
   renderedHtml?: string | null;
-  executionOutput?: string | null;
+  executionOutput?: string[];
   errorMessage?: string | null;
   lastExecutionStartedAt?: Date | null;
   version?: number;
@@ -695,63 +693,6 @@ export const FlowGraphPage: React.FC = () => {
       >
         <Background color="#e5e7eb" gap={20} />
         <Controls />
-        <MiniMap 
-          className="!bg-white !border-gray-300"
-          nodeColor={(node) => {
-            switch (node.type) {
-              case 'task': return '#3b82f6';
-              case 'dataset': return '#8b5cf6';
-              case 'visualization': return '#10b981';
-              default: return '#6b7280';
-            }
-          }}
-        />
-        <Panel position="top-left" className="bg-white p-4 rounded-lg shadow-md">
-          <h2 className="text-lg font-semibold text-gray-900 mb-2">ML Workflow Graph</h2>
-          <div className="text-sm text-gray-600 mb-3">
-            <div className="flex items-center mb-1">
-              <div className="w-3 h-3 rounded-full bg-blue-500 mr-2"></div>
-              <span>Tasks ({nodes.filter(n => n.type === 'task').length})</span>
-            </div>
-            <div className="flex items-center mb-1">
-              <div className="w-3 h-3 rounded-sm bg-purple-500 mr-2"></div>
-              <span>Datasets ({nodes.filter(n => n.type === 'dataset').length})</span>
-            </div>
-            <div className="flex items-center mb-1">
-              <div className="w-3 h-3 bg-emerald-500 mr-2" style={{ clipPath: 'polygon(50% 0%, 0% 100%, 100% 100%)' }}></div>
-              <span>Visualizations ({nodes.filter(n => n.type === 'visualization').length})</span>
-            </div>
-          </div>
-          <div className="border-t pt-2">
-            <h3 className="text-sm font-semibold text-gray-700 mb-1">Relationships</h3>
-            <div className="text-xs text-gray-600 space-y-1">
-              <div className="flex items-center">
-                <div className="w-4 h-0.5 bg-blue-500 mr-2" style={{ borderStyle: 'dashed' }}></div>
-                <span>generates</span>
-              </div>
-              <div className="flex items-center">
-                <div className="w-4 h-1 bg-green-500 mr-2"></div>
-                <span>creates</span>
-              </div>
-              <div className="flex items-center">
-                <div className="w-4 h-0.5 bg-amber-500 mr-2" style={{ borderStyle: 'dashed' }}></div>
-                <span>feeds into</span>
-              </div>
-              <div className="flex items-center">
-                <div className="w-4 h-0.5 bg-emerald-500 mr-2" style={{ borderStyle: 'dashed' }}></div>
-                <span>feeds viz</span>
-              </div>
-              <div className="flex items-center">
-                <div className="w-4 h-0.5 bg-purple-500 mr-2" style={{ borderStyle: 'dashed' }}></div>
-                <span>task versions</span>
-              </div>
-              <div className="flex items-center">
-                <div className="w-4 h-0.5 bg-pink-500 mr-2" style={{ borderStyle: 'dashed' }}></div>
-                <span>dataset versions</span>
-              </div>
-            </div>
-          </div>
-        </Panel>
       </ReactFlow>
     </div>
   );

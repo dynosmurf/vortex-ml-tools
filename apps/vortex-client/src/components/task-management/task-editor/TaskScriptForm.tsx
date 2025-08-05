@@ -1,16 +1,18 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { DatasetTask } from './TaskEditor';
 import { PythonEditor } from '../../common/code-editor/PythonEditor';
 import { Panel } from '../../common/layout/Panel';
 import { PanelHeader } from '../../common/layout/PanelHeader'
 import { PanelContent } from '../../common/layout/PanelContent'
 import { PanelFooter } from '../../common/layout/PanelFooter'
+import { trpc } from '../../../api';
 
 interface TaskScriptFormProps {
   script: string;
   task: DatasetTask | null;
   canEdit: boolean;
   onChange: (script: string) => void;
+  onTaskStatusChange?: (taskId: number, status: 'draft' | 'executing' | 'completed' | 'error' | 'frozen', executionOutput?: string[]) => void;
 }
 
 export const TaskScriptForm: React.FC<TaskScriptFormProps> = ({
@@ -18,15 +20,119 @@ export const TaskScriptForm: React.FC<TaskScriptFormProps> = ({
   task,
   canEdit,
   onChange,
+  onTaskStatusChange,
 }) => {
   const outputRef = useRef<HTMLDivElement>(null);
+  const statusChangeRef = useRef(onTaskStatusChange);
+
+  // Update the ref when the callback changes
+  statusChangeRef.current = onTaskStatusChange;
+
+  // Real-time execution state
+  const [realtimeOutput, setRealtimeOutput] = useState<string[]>(task?.executionOutput || []);
+  const [realtimeStatus, setRealtimeStatus] = useState<string | null>(task?.status || null);
+  const [realtimeError, setRealtimeError] = useState<string | null>(task?.error || null);
+  const [currentExecutionId, setCurrentExecutionId] = useState<string>('');
+
+  // Initialize real-time state from task data
+  useEffect(() => {
+    if (task) {
+      setRealtimeOutput(task.executionOutput || []);
+      setRealtimeStatus(task.status);
+      setRealtimeError(task.error);
+    }
+  }, [task?.id]); // Only reset when task ID changes
+
+  // Subscription for real-time execution updates
+  useEffect(() => {
+    if (!task?.id) {
+      return;
+    }
+
+    console.log('🔔 Starting subscription for task:', task.id, 'status:', task?.status);
+
+    // Try to subscribe with error handling
+    let subscription: { unsubscribe: () => void } | null = null;
+    
+    try {
+      subscription = trpc.datasetTaskService.onExecutionUpdate.subscribe(
+        { taskId: task.id },
+        {
+          onData: (data) => {
+            console.log('📡 Received execution update:', data);
+            
+            // Clear output when we receive the first status update of a new execution
+            if (data.type === 'status' && data.data.status === 'executing') {
+              const executionId = data.timestamp.toISOString();
+              if (currentExecutionId !== executionId) {
+                console.log('🧹 Clearing console output for new execution:', executionId);
+                setRealtimeOutput([]);
+                setRealtimeError(null);
+                setCurrentExecutionId(executionId);
+              }
+            }
+            
+            switch (data.type) {
+              case 'status':
+                console.log('📊 Status update:', data.data.status);
+                setRealtimeStatus(data.data.status || null);
+                if (data.data.status && statusChangeRef.current) {
+                  statusChangeRef.current(task.id, data.data.status);
+                }
+                break;
+                
+              case 'output':
+                if (data.data.output) {
+                  console.log('📄 Output update:', data.data.output);
+                  setRealtimeOutput(prev => [...prev, data.data.output!]);
+                }
+                break;
+                
+              case 'error':
+                console.log('❌ Error update:', data.data.error);
+                setRealtimeError(data.data.error || null);
+                setRealtimeStatus('error');
+                if (statusChangeRef.current) {
+                  statusChangeRef.current(task.id, 'error');
+                }
+                break;
+                
+              case 'completed':
+                console.log('✅ Completion update');
+                setRealtimeStatus('completed');
+                setRealtimeOutput(prev => {
+                  const newOutput = [...prev, '✅ Task completed successfully'];
+                  if (statusChangeRef.current) {
+                    statusChangeRef.current(task.id, 'completed', newOutput);
+                  }
+                  return newOutput;
+                });
+                break;
+            }
+          },
+          onError: (error) => {
+            console.error('❌ Subscription error:', error);
+          },
+        }
+      );
+    } catch (error) {
+      console.error('❌ Failed to create subscription:', error);
+    }
+
+    return () => {
+      if (subscription) {
+        console.log('🔕 Unsubscribing from task:', task.id);
+        subscription.unsubscribe();
+      }
+    };
+  }, [task?.id, onTaskStatusChange]); // Only reset when task ID changes
 
   // Auto-scroll to bottom when output updates
   useEffect(() => {
-    if (outputRef.current && task?.executionOutput) {
+    if (outputRef.current && realtimeOutput.length > 0) {
       outputRef.current.scrollTop = outputRef.current.scrollHeight;
     }
-  }, [task?.executionOutput]);
+  }, [realtimeOutput]);
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -120,20 +226,20 @@ print("Task completed successfully!")`}
               </p>
             </div>
             {task && (
-              <span className={`inline-flex px-2 py-1 text-xs font-medium rounded-full ${getStatusColor(task.status)}`}>
-                {task.status === 'executing' && (
+              <span className={`inline-flex px-2 py-1 text-xs font-medium rounded-full ${getStatusColor(realtimeStatus || task.status)}`}>
+                {(realtimeStatus || task.status) === 'executing' && (
                   <svg className="animate-spin -ml-1 mr-2 h-3 w-3 text-current" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                     <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
                     <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                   </svg>
                 )}
-                {task.status.charAt(0).toUpperCase() + task.status.slice(1)}
+                {(realtimeStatus || task.status).charAt(0).toUpperCase() + (realtimeStatus || task.status).slice(1)}
               </span>
             )}
           </div>
         </PanelHeader>
         <PanelContent padding="none">
-          {task?.executionOutput || task?.error || task?.status === 'executing' ? (
+          {(realtimeOutput.length > 0 || realtimeError || realtimeStatus === 'executing') ? (
             <div 
               ref={outputRef}
               className="h-full overflow-auto bg-gray-900 text-green-400 font-mono text-sm p-4"
@@ -143,22 +249,26 @@ print("Task completed successfully!")`}
                 color: '#00ff00'
               }}
             >
-              {task.executionOutput && task.executionOutput.trim() && (
+              {realtimeOutput.length > 0 && (
                 <div className="space-y-1">
                   <div className="text-cyan-400 font-bold">
-                    $ Executing Task: {task.name}
+                    $ Executing Task: {task?.name || 'Unknown Task'}
                   </div>
                   <div className="text-gray-400">
                     =====================================
                   </div>
-                  {formatOutput(task.executionOutput)}
+                  {realtimeOutput.map((line, index) => (
+                    <div key={index}>
+                      {formatOutput(line)}
+                    </div>
+                  ))}
                 </div>
               )}
               
-              {task.status === 'executing' && (!task.executionOutput || !task.executionOutput.trim()) && (
+              {realtimeStatus === 'executing' && realtimeOutput.length === 0 && (
                 <div className="space-y-1">
                   <div className="text-cyan-400 font-bold">
-                    $ Executing Task: {task.name}
+                    $ Executing Task: {task?.name || 'Unknown Task'}
                   </div>
                   <div className="text-gray-400">
                     =====================================
@@ -169,25 +279,25 @@ print("Task completed successfully!")`}
                 </div>
               )}
               
-              {task.error && (
+              {realtimeError && (
                 <div className="mt-4 border-t border-red-600 pt-4">
                   <div className="text-red-400 font-bold mb-2">
                     ❌ Execution Error:
                   </div>
                   <div className="text-red-300 whitespace-pre-wrap">
-                    {task.error}
+                    {realtimeError}
                   </div>
                 </div>
               )}
               
-              {task.status === 'executing' && (
+              {realtimeStatus === 'executing' && (
                 <div className="mt-2 text-cyan-400 flex items-center">
                   <div className="animate-pulse">⚡ Executing...</div>
                   <div className="ml-2 animate-bounce">|</div>
                 </div>
               )}
               
-              {task.status === 'frozen' && task.executionOutput && (
+              {realtimeStatus === 'completed' && realtimeOutput.length > 0 && (
                 <div className="mt-4 text-green-400 font-bold">
                   ✅ Task completed successfully
                 </div>
@@ -199,7 +309,7 @@ print("Task completed successfully!")`}
                 <div className="text-gray-500 text-4xl mb-4">🖥️</div>
                 <h3 className="text-lg font-medium text-gray-400 mb-2">No output yet</h3>
                 <p className="text-gray-500">
-                  {task?.status === 'draft' 
+                  {(realtimeStatus || task?.status) === 'draft' 
                     ? 'Click "Execute" to run this script and see real-time output here'
                     : 'No execution output available'
                   }

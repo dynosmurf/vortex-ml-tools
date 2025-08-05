@@ -6,7 +6,9 @@ import { z } from 'zod';
 import { publicProcedure } from '../utils/trpc';
 
 export class RawDatasetService {
-  private repository = AppDataSource.getRepository(RawDataset);
+  private get repository() {
+    return AppDataSource.getRepository(RawDataset);
+  }
 
   private async loadSourceTask(dataset: RawDataset): Promise<void> {
     try {

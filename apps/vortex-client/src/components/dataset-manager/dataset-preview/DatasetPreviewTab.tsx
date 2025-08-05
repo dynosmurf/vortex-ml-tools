@@ -26,8 +26,8 @@ export const DatasetPreviewTab: React.FC<DatasetPreviewTabProps> = ({
       <h4 className="text-sm font-medium text-gray-700 mb-3">
         Data Preview (first 20 rows)
       </h4>
-      <div className="border border-gray-200 rounded-lg max-h-96 w-full overflow-auto">
-        <div className="min-w-max">
+      <div className="border border-gray-200 rounded-lg max-h-96 w-full overflow-hidden">
+        <div className="overflow-auto">
           <table className="w-full divide-y divide-gray-200">
             <thead className="bg-gray-50 sticky top-0">
               <tr>

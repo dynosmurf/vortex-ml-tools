@@ -279,7 +279,7 @@ export const InputsTab: React.FC<InputsTabProps> = ({
   }
 
   return (
-    <div className="p-6">
+    <div className="p-6 inset overflow-y-auto">
       <div className="flex items-center justify-between mb-6">
         <div>
           <h3 className="text-lg font-medium text-gray-900">Input Datasets</h3>

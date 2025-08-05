@@ -1,26 +1,18 @@
 #!/bin/bash
 
-# Vortex MLOps Platform Development Server with Configuration
-# Usage: ./start-dev.sh [config-path]
-
-CONFIG_PATH=""
-
-if [ "$1" != "" ]; then
-    CONFIG_PATH="$1"
-else
-    CONFIG_PATH="/Users/dynosmurf/Projects/vortex-ml/python-projects/test-ml-project/vortex-ml.conf.json"
-fi
+# Vortex MLOps Platform Development Server
+# Configuration is now handled via .env file in apps/vortex-server/.env
 
 echo "🚀 Starting Vortex MLOps Platform..."
-echo "📋 Using configuration: $CONFIG_PATH"
+echo "📋 Configuration will be loaded from apps/vortex-server/.env"
 
-# Check if config file exists
-if [ ! -f "$CONFIG_PATH" ]; then
-    echo "❌ Configuration file not found: $CONFIG_PATH"
-    echo "Please provide a valid configuration file path."
+# Check if .env file exists
+if [ ! -f "apps/vortex-server/.env" ]; then
+    echo "❌ Environment file not found: apps/vortex-server/.env"
+    echo "📝 Please copy apps/vortex-server/.env.example to apps/vortex-server/.env and configure it"
+    echo "💡 Make sure to set VORTEX_CONFIG_PATH to your project's vortex-ml.conf.json file"
     exit 1
 fi
 
-# Export config path and start development servers
-export VORTEX_CONFIG_PATH="$CONFIG_PATH"
-pnpm dev:config
+# Start development servers
+pnpm dev

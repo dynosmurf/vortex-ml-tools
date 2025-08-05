@@ -292,7 +292,7 @@ export const InputsForm: React.FC<InputsFormProps> = ({
   }
 
   return (
-    <div className="p-6">
+    <div className="p-6 overflow-y-auto">
       <div className="flex items-center justify-between mb-6">
         <div>
           <h3 className="text-lg font-medium text-gray-900">Input Datasets</h3>

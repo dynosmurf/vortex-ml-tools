@@ -1,4 +1,4 @@
-import { Repository, In } from 'typeorm';
+import { In } from 'typeorm';
 import { AppDataSource } from '../data-source';
 import { DatasetTask, InputDatasetDependency } from '../entities/dataset-task.entity';
 import { RawDataset } from '../entities/raw-dataset.entity';
@@ -6,16 +6,77 @@ import { spawn } from 'child_process';
 import { promises as fs } from 'fs';
 import path from 'path';
 import { z } from 'zod';
+import { observable } from '@trpc/server/observable';
 import { publicProcedure } from '../utils/trpc';
 import { configService } from './config.service';
+import { datasetTaskEventEmitter } from '../utils/event-emitter';
+
+// Helper function to emit real-time events and persist execution output
+async function emitAndPersistTaskExecutionEvent(
+  taskId: number,
+  type: 'status' | 'output' | 'error' | 'completed',
+  data?: {
+    status?: 'executing' | 'completed' | 'error';
+    output?: string;
+    error?: string;
+  }
+) {
+  // Emit real-time event
+  datasetTaskEventEmitter.emitDatasetTaskEvent({
+    taskId,
+    type,
+    data: data || {},
+    timestamp: new Date(),
+  });
+
+  // Persist output to database if it's console output
+  if (type === 'output' && data?.output) {
+    const taskRepository = AppDataSource.getRepository(DatasetTask);
+    const task = await taskRepository.findOne({
+      where: { id: taskId }
+    });
+    
+    if (task) {
+      const currentOutput = task.executionOutput || [];
+      currentOutput.push(data.output);
+      
+      await taskRepository.update(taskId, {
+        executionOutput: currentOutput
+      });
+    }
+  }
+
+  // Update status in database for status changes
+  if ((type === 'status' || type === 'completed') && data?.status) {
+    const taskRepository = AppDataSource.getRepository(DatasetTask);
+    const updateData: any = { status: data.status };
+    
+    // Clear execution output when starting execution
+    if (data.status === 'executing') {
+      updateData.executionOutput = [];
+      updateData.error = null;
+    }
+    
+    await taskRepository.update(taskId, updateData);
+  }
+
+  // Update error status
+  if (type === 'error' && data?.error) {
+    const taskRepository = AppDataSource.getRepository(DatasetTask);
+    await taskRepository.update(taskId, {
+      status: 'error',
+      error: data.error
+    });
+  }
+}
 
 export class DatasetTaskService {
-  private repository: Repository<DatasetTask>;
-  private rawDatasetRepository: Repository<RawDataset>;
-
-  constructor() {
-    this.repository = AppDataSource.getRepository(DatasetTask);
-    this.rawDatasetRepository = AppDataSource.getRepository(RawDataset);
+  private get repository() {
+    return AppDataSource.getRepository(DatasetTask);
+  }
+  
+  private get rawDatasetRepository() {
+    return AppDataSource.getRepository(RawDataset);
   }
 
   private async loadGeneratedDatasets(task: DatasetTask): Promise<void> {
@@ -42,9 +103,13 @@ export class DatasetTaskService {
       order: { createdAt: 'DESC' },
     });
 
-    // Load generated datasets for each task
+    // Load generated datasets for each task and normalize executionOutput
     for (const task of tasks) {
       await this.loadGeneratedDatasets(task);
+      // Ensure executionOutput is always an array
+      if (!task.executionOutput) {
+        task.executionOutput = [];
+      }
     }
 
     return tasks;
@@ -59,6 +124,10 @@ export class DatasetTaskService {
 
     if (task) {
       await this.loadGeneratedDatasets(task);
+      // Ensure executionOutput is always an array
+      if (!task.executionOutput) {
+        task.executionOutput = [];
+      }
     }
 
     return task;
@@ -82,6 +151,7 @@ export class DatasetTaskService {
       tags: data.tags || [],
       status: 'draft' as const,
       version: 1,
+      executionOutput: [],
       inputDatasets: data.inputDatasets || null,
       rerunAutomatically: data.rerunAutomatically || false,
     };
@@ -271,7 +341,7 @@ export class DatasetTaskService {
     }
   }
 
-  async execute(id: number): Promise<RawDataset> {
+  async execute(id: number): Promise<RawDataset[]> {
     console.log(`[DatasetTaskService] Executing dataset task ${id}`);
 
     const task = await this.findById(id);
@@ -285,19 +355,16 @@ export class DatasetTaskService {
 
     const isReExecution = task.status === 'frozen' || task.status === 'completed';
 
-    // Update status to executing
-    await this.repository.update(id, {
-      status: 'executing',
-      error: null,
-      executionOutput: null,
-    });
+    // Update status to executing using event system
+    await emitAndPersistTaskExecutionEvent(id, 'status', { status: 'executing' });
 
     try {
       // Execute the script - all tasks are now generic
       const result = await this.executeScript(task);
+      console.log(`[DatasetTaskService] Script execution result:`, JSON.stringify(result, null, 2));
 
-      // Handle dataset creation and versioning logic (same for all task types)
-      let dataset: RawDataset;
+      // Handle multiple dataset creation
+      const datasets: RawDataset[] = [];
       let datasetVersion = 1;
       let previousDatasetId: number | null = null;
 
@@ -316,48 +383,98 @@ export class DatasetTaskService {
             datasetVersion = latestDataset.version + 1;
             previousDatasetId = latestDataset.id;
           } else {
-            console.log(`[DatasetTaskService] Re-execution produced identical results, returning existing dataset`);
-            await this.repository.update(id, { status: 'completed', error: null });
-            return latestDataset;
+            console.log(`[DatasetTaskService] Re-execution produced identical results, returning existing datasets`);
+            await emitAndPersistTaskExecutionEvent(id, 'completed', { status: 'completed' });
+            return existingDatasets.filter(d => d.version === latestDataset.version);
           }
         }
       }
 
-      // Create the raw dataset
-      dataset = await this.rawDatasetRepository.save({
-        name: result.name,
-        description: result.description,
-        tags: result.tags,
-        status: 'completed',
-        metadata: result.metadata,
-        schema: result.schema,
-        format: result.format,
-        filePath: result.filePath,
-        fileSize: result.fileSize,
-        executionTime: result.executionTime,
-        sourceTaskId: task.id,
-        sourceType: 'dataset-task',
-        version: datasetVersion,
-        previousDatasetId: previousDatasetId,
-      });
+      // Check if we have multiple outputs
+      if (result.outputCount && result.outputs && result.outputs.length > 0) {
+        // Create multiple datasets
+        console.log(`[DatasetTaskService] Creating ${result.outputs.length} datasets from task outputs`);
+        
+        for (let i = 0; i < result.outputs.length; i++) {
+          const output = result.outputs[i];
+          console.log(`[DatasetTaskService] Creating dataset ${i + 1}/${result.outputs.length}: ${output.name}`);
+          console.log(`[DatasetTaskService] Dataset details:`, {
+            name: output.name,
+            description: output.description,
+            format: output.format,
+            filePath: output.filePath,
+            fileSize: output.fileSize
+          });
+          
+          // Validate required fields
+          if (!output.name || output.name.trim() === '') {
+            throw new Error(`Dataset ${i + 1} has empty or missing name`);
+          }
+          if (!output.filePath) {
+            throw new Error(`Dataset ${i + 1} (${output.name}) has missing file path`);
+          }
+          
+          try {
+            const dataset = await this.rawDatasetRepository.save({
+              name: output.name.trim(),
+              description: output.description || '',
+              tags: output.tags || [],
+              status: 'completed',
+              metadata: output.metadata || {},
+              schema: output.schema || {},
+              format: output.format || 'unknown',
+              filePath: output.filePath,
+              fileSize: output.fileSize || 0,
+              executionTime: result.executionTime,
+              sourceTaskId: task.id,
+              sourceType: 'dataset-task',
+              version: datasetVersion,
+              previousDatasetId: previousDatasetId,
+            });
+            
+            console.log(`[DatasetTaskService] Successfully created dataset ${dataset.id} (${output.name})`);
+            datasets.push(dataset);
+          } catch (saveError) {
+            console.error(`[DatasetTaskService] Failed to save dataset ${output.name}:`, saveError);
+            throw new Error(`Failed to save dataset ${output.name}: ${saveError.message}`);
+          }
+        }
+      } else {
+        // Single output (should not happen with new format, but handle gracefully)
+        const dataset = await this.rawDatasetRepository.save({
+          name: result.name,
+          description: result.description,
+          tags: result.tags,
+          status: 'completed',
+          metadata: result.metadata,
+          schema: result.schema,
+          format: result.format,
+          filePath: result.filePath,
+          fileSize: result.fileSize,
+          executionTime: result.executionTime,
+          sourceTaskId: task.id,
+          sourceType: 'dataset-task',
+          version: datasetVersion,
+          previousDatasetId: previousDatasetId,
+        });
+        datasets.push(dataset);
+      }
 
       // Keep the task in completed status instead of freezing it immediately
       // Tasks will only be frozen when another task creates a dependency on their datasets
-      await this.repository.update(id, {
-        status: 'completed',
-        error: null,
-      });
+      await emitAndPersistTaskExecutionEvent(id, 'completed', { status: 'completed' });
 
-      console.log(`[DatasetTaskService] Task ${id} completed, dataset ${dataset.id} created`);
+      console.log(`[DatasetTaskService] Task ${id} completed, ${datasets.length} dataset(s) created`);
 
-      // Trigger automatic reruns for dependent tasks
-      await this.triggerAutomaticReruns(dataset);
+      // Trigger automatic reruns for dependent tasks for each dataset
+      for (const dataset of datasets) {
+        await this.triggerAutomaticReruns(dataset);
+      }
 
-      return dataset;
+      return datasets;
     } catch (error) {
-      await this.repository.update(id, {
-        status: 'error',
-        error: error instanceof Error ? error.message : 'Unknown error',
+      await emitAndPersistTaskExecutionEvent(id, 'error', {
+        error: error instanceof Error ? error.message : 'Unknown error'
       });
       throw error;
     }
@@ -368,7 +485,7 @@ export class DatasetTaskService {
     const workingDirectory = configService.getWorkingDirectory();
 
     // Prepare script execution environment
-    const scriptsDir = path.join(workingDirectory, 'scripts');
+    const scriptsDir = configService.getScriptsDirectory();
     await fs.mkdir(scriptsDir, { recursive: true });
 
     // Load input datasets first
@@ -434,7 +551,6 @@ export class DatasetTaskService {
 
       let stdout = '';
       let stderr = '';
-      let executionOutput = '';
 
       pythonProcess.stdout.on('data', async (data) => {
         const output = data.toString();
@@ -445,27 +561,25 @@ export class DatasetTaskService {
         for (const line of lines) {
           if (line.startsWith('VORTEX_OUTPUT:')) {
             const userOutput = line.replace('VORTEX_OUTPUT:', '');
-            executionOutput += userOutput + '\n';
             
-            // Update task with real-time output
+            // Emit real-time output event
             try {
-              await this.repository.update(task.id, {
-                executionOutput: executionOutput.trim(),
+              await emitAndPersistTaskExecutionEvent(task.id, 'output', {
+                output: userOutput
               });
             } catch (updateError) {
-              console.warn('Failed to update execution output:', updateError);
+              console.warn('Failed to emit execution output:', updateError);
             }
           } else if (line.startsWith('VORTEX_STATUS:')) {
             const statusMessage = line.replace('VORTEX_STATUS:', '');
-            executionOutput += `[STATUS] ${statusMessage}\n`;
             
-            // Update task with status
+            // Emit status message as output
             try {
-              await this.repository.update(task.id, {
-                executionOutput: executionOutput.trim(),
+              await emitAndPersistTaskExecutionEvent(task.id, 'output', {
+                output: `[STATUS] ${statusMessage}`
               });
             } catch (updateError) {
-              console.warn('Failed to update execution output:', updateError);
+              console.warn('Failed to emit status message:', updateError);
             }
           }
         }
@@ -474,15 +588,14 @@ export class DatasetTaskService {
       pythonProcess.stderr.on('data', async (data) => {
         const errorOutput = data.toString();
         stderr += errorOutput;
-        executionOutput += `[ERROR] ${errorOutput}`;
         
-        // Update task with error output
+        // Emit error output event
         try {
-          await this.repository.update(task.id, {
-            executionOutput: executionOutput.trim(),
+          await emitAndPersistTaskExecutionEvent(task.id, 'output', {
+            output: `[ERROR] ${errorOutput}`
           });
         } catch (updateError) {
-          console.warn('Failed to update execution output:', updateError);
+          console.warn('Failed to emit error output:', updateError);
         }
       });
 
@@ -496,13 +609,13 @@ export class DatasetTaskService {
         */
 
         if (code !== 0) {
-          // Update final execution output with error
+          // Emit final error status
           try {
-            await this.repository.update(task.id, {
-              executionOutput: executionOutput.trim(),
+            await emitAndPersistTaskExecutionEvent(task.id, 'error', {
+              error: `Script execution failed: ${stdout}, ${stderr}`
             });
           } catch (updateError) {
-            console.warn('Failed to update final execution output:', updateError);
+            console.warn('Failed to emit final error:', updateError);
           }
           reject(new Error(`Script execution failed: ${stdout}, ${stderr}`));
           return;
@@ -533,13 +646,13 @@ export class DatasetTaskService {
       });
 
       pythonProcess.on('error', async (error) => {
-        // Update final execution output with error
+        // Emit process error
         try {
-          await this.repository.update(task.id, {
-            executionOutput: executionOutput.trim(),
+          await emitAndPersistTaskExecutionEvent(task.id, 'error', {
+            error: `Failed to start Python process: ${error.message}`
           });
         } catch (updateError) {
-          console.warn('Failed to update execution output on process error:', updateError);
+          console.warn('Failed to emit process error:', updateError);
         }
         
         reject(new Error(`Failed to start Python process: ${error.message}`));
@@ -567,22 +680,21 @@ ${footer}`;
   }
 
   private buildScriptHeader(task: DatasetTask, inputDatasets: any[], workingDirectory: string): string {
-    const vortexServerPath = path.dirname(path.dirname(__dirname)); // Get to vortex-server root
-    const pythonUtilsPath = path.join(vortexServerPath, 'python');
-    
     return `#!/usr/bin/env python3
 import sys
 import os
 from pathlib import Path
 
-# Add the Python utilities to the path
-vortex_utils_path = r"${pythonUtilsPath}"
+# Add the local vortex utilities to the path (symlinked in vortex directory)
+script_dir = Path(__file__).parent
+vortex_dir = script_dir.parent  # Go up from scripts/ to vortex/
+vortex_utils_path = str(vortex_dir)
 if vortex_utils_path not in sys.path:
     sys.path.insert(0, vortex_utils_path)
 
 # Import Vortex utilities
 from vortex_utils import (
-    RawDataset, InputDataset, Task, initialize_task_environment,
+    DataframeDataset, JSONDataset, InputDataset, Task, initialize_task_environment,
     output_task_result, handle_script_error, original_print, print
 )
 
@@ -597,9 +709,10 @@ try:`;
   }
 
   private buildScriptFooter(task: DatasetTask, workingDirectory: string): string {
+    const datasetsDirectory = configService.getDatasetsDirectory();
     return `
     # Process outputs using utility function
-    output_task_result(task, "${workingDirectory}")
+    output_task_result(task, r"${datasetsDirectory}")
 
 except Exception as e:
     handle_script_error(e)`;
@@ -607,26 +720,80 @@ except Exception as e:
 
   private async compareDatasetResults(existingDataset: RawDataset, newResult: any): Promise<boolean> {
     try {
-      if (
-        existingDataset.name !== newResult.name ||
-        existingDataset.description !== newResult.description ||
-        existingDataset.format !== newResult.format ||
-        existingDataset.fileSize !== newResult.fileSize
-      ) {
-        return true;
-      }
+      // For multiple outputs, we need to compare the entire result set, not just the first output
+      if (newResult.outputCount && newResult.outputs && newResult.outputs.length > 0) {
+        // Get all existing datasets for this task with the same version
+        const allExistingDatasets = await this.rawDatasetRepository.find({
+          where: { sourceTaskId: existingDataset.sourceTaskId, version: existingDataset.version },
+          order: { id: 'ASC' }
+        });
 
-      const existingTags = [...(existingDataset.tags || [])].sort();
-      const newTags = [...(newResult.tags || [])].sort();
-      if (JSON.stringify(existingTags) !== JSON.stringify(newTags)) {
-        return true;
-      }
+        // If the number of outputs changed, definitely different
+        if (allExistingDatasets.length !== newResult.outputs.length) {
+          console.log(`[DatasetTaskService] Output count changed: ${allExistingDatasets.length} -> ${newResult.outputs.length}`);
+          return true;
+        }
 
-      if (JSON.stringify(existingDataset.schema) !== JSON.stringify(newResult.schema)) {
-        return true;
-      }
+        // Compare each output with corresponding existing dataset
+        for (let i = 0; i < newResult.outputs.length; i++) {
+          const newOutput = newResult.outputs[i];
+          const existingDataset = allExistingDatasets[i];
 
-      return false;
+          if (!existingDataset) {
+            console.log(`[DatasetTaskService] Missing existing dataset for output ${i + 1}`);
+            return true;
+          }
+
+          if (
+            existingDataset.name !== newOutput.name ||
+            existingDataset.description !== newOutput.description ||
+            existingDataset.format !== newOutput.format ||
+            existingDataset.fileSize !== newOutput.fileSize
+          ) {
+            console.log(`[DatasetTaskService] Dataset ${i + 1} (${newOutput.name}) has changed`);
+            return true;
+          }
+
+          const existingTags = [...(existingDataset.tags || [])].sort();
+          const newTags = [...(newOutput.tags || [])].sort();
+          if (JSON.stringify(existingTags) !== JSON.stringify(newTags)) {
+            console.log(`[DatasetTaskService] Dataset ${i + 1} (${newOutput.name}) tags changed`);
+            return true;
+          }
+
+          if (JSON.stringify(existingDataset.schema) !== JSON.stringify(newOutput.schema)) {
+            console.log(`[DatasetTaskService] Dataset ${i + 1} (${newOutput.name}) schema changed`);
+            return true;
+          }
+        }
+
+        console.log(`[DatasetTaskService] All ${newResult.outputs.length} outputs are identical to existing datasets`);
+        return false;
+      } else {
+        // Single output comparison (fallback for backward compatibility)
+        const resultToCompare = newResult;
+
+        if (
+          existingDataset.name !== resultToCompare.name ||
+          existingDataset.description !== resultToCompare.description ||
+          existingDataset.format !== resultToCompare.format ||
+          existingDataset.fileSize !== resultToCompare.fileSize
+        ) {
+          return true;
+        }
+
+        const existingTags = [...(existingDataset.tags || [])].sort();
+        const newTags = [...(resultToCompare.tags || [])].sort();
+        if (JSON.stringify(existingTags) !== JSON.stringify(newTags)) {
+          return true;
+        }
+
+        if (JSON.stringify(existingDataset.schema) !== JSON.stringify(resultToCompare.schema)) {
+          return true;
+        }
+
+        return false;
+      }
     } catch (error) {
       console.warn('[DatasetTaskService] Error comparing datasets, assuming different:', error);
       return true;
@@ -688,7 +855,7 @@ export const datasetTaskServiceTrpc = {
           tags: z.array(z.string()),
           status: z.enum(['draft', 'executing', 'completed', 'error', 'frozen']),
           error: z.string().nullable(),
-          executionOutput: z.string().nullable(),
+          executionOutput: z.array(z.string()).nullable().transform(val => val || []),
           version: z.number(),
           frozenFromTaskId: z.number().nullable(),
           inputDatasets: z.array(z.object({
@@ -731,7 +898,7 @@ export const datasetTaskServiceTrpc = {
         tags: z.array(z.string()),
         status: z.enum(['draft', 'executing', 'completed', 'error', 'frozen']),
         error: z.string().nullable(),
-        executionOutput: z.string().nullable(),
+        executionOutput: z.array(z.string()).nullable().transform(val => val || []),
         version: z.number(),
         frozenFromTaskId: z.number().nullable(),
         inputDatasets: z.array(z.object({
@@ -792,7 +959,7 @@ export const datasetTaskServiceTrpc = {
         tags: z.array(z.string()),
         status: z.enum(['draft', 'executing', 'completed', 'error', 'frozen']),
         error: z.string().nullable(),
-        executionOutput: z.string().nullable(),
+        executionOutput: z.array(z.string()),
         version: z.number(),
         frozenFromTaskId: z.number().nullable(),
         inputDatasets: z.array(z.object({
@@ -844,7 +1011,7 @@ export const datasetTaskServiceTrpc = {
         tags: z.array(z.string()),
         status: z.enum(['draft', 'executing', 'completed', 'error', 'frozen']),
         error: z.string().nullable(),
-        executionOutput: z.string().nullable(),
+        executionOutput: z.array(z.string()),
         version: z.number(),
         frozenFromTaskId: z.number().nullable(),
         inputDatasets: z.array(z.object({
@@ -873,16 +1040,16 @@ export const datasetTaskServiceTrpc = {
     .output(
       z.object({
         success: z.boolean(),
-        datasetId: z.number(),
+        datasetIds: z.array(z.number()),
         message: z.string(),
       })
     )
     .mutation(async ({ input }) => {
-      const dataset = await datasetTaskService.execute(input.id);
+      const datasets = await datasetTaskService.execute(input.id);
       return {
         success: true,
-        datasetId: dataset.id,
-        message: `Dataset ${dataset.name} created successfully`,
+        datasetIds: datasets.map(d => d.id),
+        message: `${datasets.length} dataset(s) created successfully`,
       };
     }),
 
@@ -926,7 +1093,7 @@ export const datasetTaskServiceTrpc = {
         tags: z.array(z.string()),
         status: z.enum(['draft', 'executing', 'completed', 'error', 'frozen']),
         error: z.string().nullable(),
-        executionOutput: z.string().nullable(),
+        executionOutput: z.array(z.string()),
         version: z.number(),
         frozenFromTaskId: z.number().nullable(),
         createdAt: z.date(),
@@ -942,5 +1109,41 @@ export const datasetTaskServiceTrpc = {
         throw new Error('Can only create new version from frozen tasks');
       }
       return datasetTaskService.createNewVersion(frozenTask, input.updates || {});
+    }),
+
+  // Subscription for real-time execution updates
+  onExecutionUpdate: publicProcedure
+    .input(z.object({ taskId: z.number() }))
+    .subscription(({ input }) => {
+      console.log(`🔔 New subscription for dataset task ${input.taskId}`);
+      
+      return observable<{
+        type: 'status' | 'output' | 'error' | 'completed';
+        data: {
+          status?: 'executing' | 'completed' | 'error';
+          output?: string;
+          error?: string;
+        };
+        timestamp: Date;
+      }>((emit) => {
+        console.log(`📡 Setting up observer for dataset task ${input.taskId}`);
+        
+        const unsubscribe = datasetTaskEventEmitter.subscribeToDatasetTask(
+          input.taskId,
+          (event) => {
+            console.log(`📨 Emitting event for dataset task ${input.taskId}:`, event.type);
+            emit.next({
+              type: event.type,
+              data: event.data,
+              timestamp: event.timestamp,
+            });
+          }
+        );
+
+        return () => {
+          console.log(`🔕 Unsubscribing from dataset task ${input.taskId}`);
+          unsubscribe();
+        };
+      });
     }),
 };

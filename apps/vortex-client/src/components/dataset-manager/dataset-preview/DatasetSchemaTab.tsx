@@ -135,8 +135,8 @@ export const DatasetSchemaTab: React.FC<DatasetSchemaTabProps> = ({
       {schema && !data && (
         <div>
           <h4 className="text-sm font-medium text-gray-700 mb-3">Schema Information</h4>
-          <div className="bg-gray-50 border border-gray-200 rounded-lg p-4">
-            <pre className="text-sm text-gray-700 whitespace-pre-wrap overflow-auto max-h-96">
+          <div className="bg-gray-50 border border-gray-200 rounded-lg overflow-hidden">
+            <pre className="text-sm text-gray-700 whitespace-pre-wrap overflow-auto max-h-96 p-4">
               {JSON.stringify(schema, null, 2)}
             </pre>
           </div>

@@ -183,7 +183,7 @@ cython_debug/
 
 # Dataset directories
 data/
-datasets/
+
 raw_data/
 processed_data/
 outputs/

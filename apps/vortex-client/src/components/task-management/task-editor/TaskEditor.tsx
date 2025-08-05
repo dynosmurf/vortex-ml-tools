@@ -80,7 +80,7 @@ export interface DatasetTask {
   tags: string[];
   status: 'draft' | 'executing' | 'completed' | 'error' | 'frozen';
   error: string | null;
-  executionOutput: string | null;
+  executionOutput: string[];
   version: number;
   frozenFromTaskId: number | null;
   inputDatasets: InputDatasetDependency[] | null;
@@ -108,7 +108,6 @@ interface TaskFormData {
 interface TaskEditorProps {
   selectedTask: DatasetTask | null;
   showCreateForm: boolean;
-  isPolling: boolean;
   initialTab?: DatasetTaskTabType;
   onTaskUpdate: (task: DatasetTask) => void;
   onTaskCreate: (task: DatasetTask) => void;
@@ -149,7 +148,6 @@ const taskDataFromTask = (task: DatasetTask): TaskFormData => ({
 const TaskEditor: React.FC<TaskEditorProps> = ({
   selectedTask,
   showCreateForm,
-  isPolling,
   initialTab,
   onTaskUpdate,
   onTaskCreate,
@@ -349,6 +347,26 @@ const TaskEditor: React.FC<TaskEditorProps> = ({
     onExecuteTask(selectedTask);
   }, [onExecuteTask]);
 
+  const handleRefreshTask = useCallback(async () => {
+    if (!selectedTask?.id) return;
+    
+    try {
+      const refreshedTask = await trpc.datasetTaskService.getById.query({
+        id: selectedTask.id
+      });
+      if (refreshedTask && onTaskUpdate) {
+        onTaskUpdate(refreshedTask);
+      }
+    } catch (error) {
+      console.error('Failed to refresh task:', error);
+    }
+  }, [selectedTask?.id, onTaskUpdate]);
+
+  const handleTaskStatusChange = useCallback(async (_taskId: number, _status: string, _executionOutput?: string[]) => {
+    // When status changes, refresh the task data from the backend
+    await handleRefreshTask();
+  }, [handleRefreshTask]);
+
   // Save status indicator component
   const SaveStatusIndicator = () => {
     if (!selectedTask) return null;
@@ -439,6 +457,7 @@ const TaskEditor: React.FC<TaskEditorProps> = ({
             task={selectedTask}
             canEdit={selectedTask?.status !== 'frozen'}
             onChange={handleScriptChange}
+            onTaskStatusChange={handleTaskStatusChange}
           />
         );
       default:
@@ -488,10 +507,10 @@ const TaskEditor: React.FC<TaskEditorProps> = ({
                   v{selectedTask.version}
                 </span>
                 <SaveStatusIndicator />
-                {isPolling && (
+                {selectedTask.status === 'executing' && (
                   <div className="flex items-center space-x-1 text-xs text-blue-600">
                     <div className="w-2 h-2 bg-blue-500 rounded-full animate-pulse"></div>
-                    <span>Live updates</span>
+                    <span>Executing</span>
                   </div>
                 )}
               </div>
