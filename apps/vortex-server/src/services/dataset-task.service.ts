@@ -567,148 +567,30 @@ ${footer}`;
   }
 
   private buildScriptHeader(task: DatasetTask, inputDatasets: any[], workingDirectory: string): string {
+    const vortexServerPath = path.dirname(path.dirname(__dirname)); // Get to vortex-server root
+    const pythonUtilsPath = path.join(vortexServerPath, 'python');
+    
     return `#!/usr/bin/env python3
 import sys
-import json
 import os
-import pandas as pd
 from pathlib import Path
-from typing import List, Union, Optional, Dict, Any
 
-# Store original print for system messages
-original_print = print
+# Add the Python utilities to the path
+vortex_utils_path = r"${pythonUtilsPath}"
+if vortex_utils_path not in sys.path:
+    sys.path.insert(0, vortex_utils_path)
 
-# Enhanced print function for real-time output tracking
-def vortex_print(*args, **kwargs):
-    output = ' '.join(str(arg) for arg in args)
-    original_print(f"VORTEX_OUTPUT:{output}", flush=True)
-
-# Replace built-in print with our enhanced version in user code
-print = vortex_print
-
-class RawDataset:
-    """Class representing a raw dataset that can be created and returned by task scripts."""
-    
-    def __init__(self, name: str, description: str, data: pd.DataFrame, 
-                 format: str = "csv", tags: Optional[List[str]] = None, 
-                 metadata: Optional[Dict[str, Any]] = None):
-        self.name = name
-        self.description = description
-        self.data = data
-        self.format = format.lower()
-        self.tags = tags or []
-        self.metadata = metadata or {}
-        
-        # Validate format
-        if self.format not in ['csv', 'parquet', 'json']:
-            raise ValueError(f"Unsupported format: {format}. Supported formats: csv, parquet, json")
-    
-    def save_data(self, base_path: str) -> str:
-        """Save the dataset to disk and return the actual file path."""
-        if self.format == 'csv':
-            file_path = f"{base_path}.csv"
-            self.data.to_csv(file_path, index=False)
-        elif self.format == 'parquet':
-            file_path = f"{base_path}.parquet"
-            self.data.to_parquet(file_path, index=False)
-        elif self.format == 'json':
-            file_path = f"{base_path}.json"
-            self.data.to_json(file_path, orient='records', indent=2)
-        else:
-            raise ValueError(f"Unsupported format: {self.format}")
-        
-        return file_path
-    
-    def to_dict(self) -> Dict[str, Any]:
-        """Convert dataset metadata to dictionary."""
-        return {
-            "name": self.name,
-            "description": self.description,
-            "format": self.format,
-            "tags": self.tags,
-            "metadata": self.metadata,
-            "shape": list(self.data.shape),
-            "columns": list(self.data.columns),
-            "dtypes": {col: str(dtype) for col, dtype in self.data.dtypes.items()}
-        }
-
-class InputDataset:
-    """Class representing an input dataset available to the task."""
-    
-    def __init__(self, id: int, name: str, description: str, file_path: str, 
-                 format: str, version: int, alias: str, schema: Optional[Dict] = None,
-                 metadata: Optional[Dict] = None):
-        self.id = id
-        self.name = name
-        self.description = description
-        self.file_path = file_path
-        self.format = format
-        self.version = version
-        self.alias = alias
-        self.schema = schema
-        self.metadata = metadata
-        self._data = None
-    
-    @property
-    def data(self) -> pd.DataFrame:
-        """Lazily load and return the dataset."""
-        if self._data is None:
-            if self.format.lower() == 'csv':
-                self._data = pd.read_csv(self.file_path, low_memory=False)
-            elif self.format.lower() == 'parquet':
-                self._data = pd.read_parquet(self.file_path)
-            elif self.format.lower() == 'json':
-                self._data = pd.read_json(self.file_path)
-            else:
-                raise ValueError(f"Unsupported format: {self.format}")
-        return self._data
-    
-    def __repr__(self):
-        return f"InputDataset(name='{self.name}', version={self.version}, shape={self.data.shape})"
-
-class Task:
-    """Main task class that provides access to inputs and output handling."""
-    
-    def __init__(self, task_id: int, task_name: str, input_datasets: List[InputDataset]):
-        self.id = task_id
-        self.name = task_name
-        self.inputs = input_datasets
-        self._outputs = []
-    
-    def output(self, dataset: Union[RawDataset, List[RawDataset]]) -> None:
-        """Set the output dataset(s) for this task."""
-        if isinstance(dataset, list):
-            self._outputs.extend(dataset)
-        else:
-            self._outputs.append(dataset)
-    
-    def get_outputs(self) -> List[RawDataset]:
-        """Get all output datasets."""
-        return self._outputs
-
-# Initialize input datasets
-input_datasets = []
-${inputDatasets.map((dataset, index) => `
-input_datasets.append(InputDataset(
-    id=${dataset.id},
-    name="${dataset.name}",
-    description="${dataset.description}",
-    file_path="${dataset.filePath}",
-    format="${dataset.format}",
-    version=${dataset.version},
-    alias="${dataset.alias}",
-    schema=${JSON.stringify(dataset.schema)},
-    metadata=${JSON.stringify(dataset.metadata)}
-))`).join('')}
-
-# Create the task instance
-task = Task(
-    task_id=${task.id},
-    task_name="${task.name}",
-    input_datasets=input_datasets
+# Import Vortex utilities
+from vortex_utils import (
+    RawDataset, InputDataset, Task, initialize_task_environment,
+    output_task_result, handle_script_error, original_print, print
 )
 
-original_print("VORTEX_STATUS:Task initialized with {} input datasets".format(len(input_datasets)), flush=True)
+# Initialize task environment
+task_data = ${JSON.stringify({ id: task.id, name: task.name })}
+input_datasets_data = ${JSON.stringify(inputDatasets)}
+
+task = initialize_task_environment(task_data, input_datasets_data)
 original_print("VORTEX_STATUS:Starting user script execution...", flush=True)
 
 try:`;
@@ -716,71 +598,11 @@ try:`;
 
   private buildScriptFooter(task: DatasetTask, workingDirectory: string): string {
     return `
-    original_print("VORTEX_STATUS:User script completed, processing outputs...", flush=True)
-    
-    # Process outputs
-    outputs = task.get_outputs()
-    if not outputs:
-        raise ValueError("Task must call task.output() with at least one RawDataset")
-    
-    if len(outputs) > 1:
-        raise ValueError("Multiple outputs not yet supported, please provide a single RawDataset")
-    
-    result_dataset = outputs[0]
-    
-    # Validate that result is a RawDataset instance
-    if not isinstance(result_dataset, RawDataset):
-        raise ValueError(f"Task output must be a RawDataset instance, got {type(result_dataset)}")
-    
-    original_print("VORTEX_STATUS:Saving dataset...", flush=True)
-    
-    # Generate filename based on dataset name and timestamp
-    import time
-    timestamp = int(time.time() * 1000)
-    filename = f"{result_dataset.name}_task_${task.id}_{timestamp}"
-    output_dir = Path("${workingDirectory}") / "datasets" / f"task_${task.id}_{timestamp}"
-    output_dir.mkdir(parents=True, exist_ok=True)
-    output_path = output_dir / filename
-    
-    # Save the data
-    actual_file_path = result_dataset.save_data(str(output_path))
-    
-    original_print("VORTEX_STATUS:Getting file information...", flush=True)
-    # Get file size
-    file_size = os.path.getsize(actual_file_path)
-    
-    # Prepare result metadata
-    execution_result = {
-        "name": result_dataset.name,
-        "description": result_dataset.description,
-        "tags": result_dataset.tags,
-        "metadata": result_dataset.metadata,
-        "schema": result_dataset.to_dict(),
-        "format": result_dataset.format,
-        "success": True,
-        "filePath": actual_file_path,
-        "fileSize": file_size,
-        "executionTime": None  # Will be calculated by the service
-    }
-    
-    original_print("VORTEX_STATUS:Dataset generation completed!", flush=True)
-    # Output the result as JSON for the parent process to parse
-    original_print("VORTEX_RESULT_START", flush=True)
-    original_print(json.dumps(execution_result), flush=True)
-    original_print("VORTEX_RESULT_END", flush=True)
+    # Process outputs using utility function
+    output_task_result(task, "${workingDirectory}")
 
 except Exception as e:
-    import traceback
-    original_print(f"VORTEX_STATUS:Error occurred: {str(e)}", flush=True)
-    error_result = {
-        "success": False,
-        "error": str(e),
-        "traceback": traceback.format_exc()
-    }
-    original_print("VORTEX_RESULT_START", flush=True)
-    original_print(json.dumps(error_result), flush=True)
-    original_print("VORTEX_RESULT_END", flush=True)
-    sys.exit(1)`;
+    handle_script_error(e)`;
   }
 
   private async compareDatasetResults(existingDataset: RawDataset, newResult: any): Promise<boolean> {

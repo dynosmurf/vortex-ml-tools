@@ -1,4 +1,4 @@
-export { TaskCard, type TaskCardProps } from './TaskCard';
+export { TaskCard, type TaskCardProps } from '../task-management/TaskCard';
 export { 
   DatasetCard, 
   type DatasetCardProps,
@@ -6,4 +6,4 @@ export {
   type DatasetSelectionCardProps,
   SelectedDatasetCard,
   type SelectedDatasetCardProps
-} from './DatasetCard';
+} from '../shared/DatasetCard';

@@ -1,6 +1,8 @@
 import React from 'react';
-import { LeftSidebar, LeftSidebarHeader, LeftSidebarContent } from '../layout';
-import { DatasetCard } from '../cards';
+import { LeftSidebar } from '../common/layout/LeftSidebar';
+import { LeftSidebarHeader } from '../common/layout/LeftSidebarHeader';
+import { LeftSidebarContent } from '../common/layout/LeftSidebarContent';
+import { DatasetCard } from '../shared/DatasetCard';
 
 export interface RawDataset {
   id: number;

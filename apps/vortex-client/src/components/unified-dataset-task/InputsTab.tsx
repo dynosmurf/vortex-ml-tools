@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { InputDatasetDependency, InputColumnSpec } from '../UnifiedDatasetTaskManager';
-import { DatasetSelectionCard, SelectedDatasetCard } from '../cards/DatasetCard';
+import { DatasetSelectionCard, SelectedDatasetCard } from '../shared/DatasetCard';
 import { trpc } from '../../api';
 
 interface RawDatasetOption {

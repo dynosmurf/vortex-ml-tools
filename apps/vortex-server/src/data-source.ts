@@ -5,6 +5,7 @@ import { Message } from './entities/message.entity.ts';
 import { PythonCode } from './entities/python-code.entity.ts';
 import { RawDataset } from './entities/raw-dataset.entity.ts';
 import { DatasetTask } from './entities/dataset-task.entity.ts';
+import { Visualization } from './entities/visualization.entity.ts';
 
 export const AppDataSource = new DataSource({
   type: 'sqlite',
@@ -14,6 +15,7 @@ export const AppDataSource = new DataSource({
     PythonCode,
     RawDataset,
     DatasetTask,
+    Visualization,
   ],
   synchronize: true,
   logging: false,
