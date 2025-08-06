@@ -24,7 +24,7 @@ if vortex_utils_path not in sys.path:
 # Import Vortex utilities
 from vortex_utils import (
     DataframeDataset, JSONDataset, InputDataset, Task, initialize_task_environment,
-    output_task_result, handle_script_error, original_print, print
+    output_task_result, handle_script_error, original_print, print, RawDataset
 )
 
 

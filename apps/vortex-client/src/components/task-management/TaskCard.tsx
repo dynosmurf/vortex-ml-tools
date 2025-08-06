@@ -70,6 +70,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   return (
     <div
       onClick={() => onClick(id)}
+      data-testid={`task-card-${name}`}
       className={`p-3 border-l-4 border-r border-t border-b rounded-r cursor-pointer transition-all ${getBorderColor()} ${
         isSelected
           ? 'border-blue-500 bg-blue-50 shadow-sm'
@@ -80,7 +81,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
       <div className="flex justify-between items-start mb-2">
         <div className="flex-1">
           <div className="flex items-center space-x-2 mb-2">
-            <div className="font-medium text-gray-900">
+            <div className="font-medium text-gray-900" data-testid="task-name">
               {name}
               {version && <span className="text-gray-500">.v{version}</span>}
             </div>
@@ -89,6 +90,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
           {/* Status and Tags on the same line */}
           <div className="flex items-center gap-2 flex-wrap">
             <span
+              data-testid="task-status"
               className={`px-2 py-1 text-xs rounded ${getStatusBadge ? getStatusBadge(status) : defaultStatusBadge(status)}`}
             >
               {status}

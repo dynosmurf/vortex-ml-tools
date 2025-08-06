@@ -30,6 +30,9 @@ export class Run {
   @Column({ type: 'integer' })
   sourceId!: number;
 
+  @Column({ type: 'integer', nullable: true })
+  taskVersion!: number | null;
+
   @Column({ type: 'varchar', length: 50 })
   status!: 'idle' | 'running' | 'completed' | 'error' | 'cancelled';
 
@@ -89,17 +92,4 @@ export class Run {
   })
   updatedAt!: Date;
 
-  // Computed properties
-  get duration(): number | null {
-    if (!this.endTime) return null;
-    return this.endTime.getTime() - this.startTime.getTime();
-  }
-
-  get isRunning(): boolean {
-    return this.status === 'running';
-  }
-
-  get isCompleted(): boolean {
-    return ['completed', 'error', 'cancelled'].includes(this.status);
-  }
 }

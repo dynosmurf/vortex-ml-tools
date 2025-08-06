@@ -45,7 +45,7 @@ function Navigation() {
 function HeaderBar() {
 
   return (
-    <header className="bg-white shadow-sm border-b border-gray-200">
+    <header className="bg-white shadow-sm border-b border-gray-200" data-testid="app-header">
       <div className="mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between items-center py-4">
           <div className="flex items-center space-x-8">
@@ -73,7 +73,7 @@ function AppContent() {
         <Routes>
           <Route path="/" element={<DashboardPage />} />
           <Route path="/tasks" element={<TaskPage />} />
-          <Route path="/tasks/:taskId/:tab" element={<TaskPage />} />
+          <Route path="/tasks/:taskName/:taskVersion/:tab" element={<TaskPage />} />
           <Route path="/datasets" element={<DatasetPage />} />
           <Route path="/visualizations" element={<VisualizationPage />} />
           <Route path="/visualizations/:visualizationId/:tab" element={<VisualizationPage />} />

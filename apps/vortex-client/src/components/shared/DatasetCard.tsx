@@ -127,6 +127,7 @@ export const DatasetCard: React.FC<DatasetCardProps> = ({
   return (
     <div
       onClick={() => onClick(id)}
+      data-testid="dataset-item"
       className={`p-3 border-l-4 border-r border-t border-b rounded-r cursor-pointer transition-all ${getBorderColor()} ${
         isSelected
           ? 'border-blue-500 bg-blue-50 shadow-sm'

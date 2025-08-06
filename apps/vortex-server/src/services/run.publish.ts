@@ -56,6 +56,7 @@ const runSchema = z.object({
   id: z.number(),
   sourceType: z.enum(['task', 'viz']),
   sourceId: z.number(),
+  taskVersion: z.number().nullable(),
   status: z.enum(['idle', 'running', 'completed', 'error', 'cancelled']),
   startTime: z.date(),
   endTime: z.date().nullable(),
@@ -81,6 +82,16 @@ export const runServiceTrpc = {
     .output(z.array(runSchema))
     .query(async ({ input }) => {
       return getRunService().findBySource(input.sourceType, input.sourceId);
+    }),
+
+  // Get runs for all versions of a task by task name
+  getRunsForTaskName: publicProcedure
+    .input(z.object({
+      taskName: z.string(),
+    }))
+    .output(z.array(runSchema))
+    .query(async ({ input }) => {
+      return getRunService().findByTaskName(input.taskName);
     }),
 
   // Get the latest run for a specific source

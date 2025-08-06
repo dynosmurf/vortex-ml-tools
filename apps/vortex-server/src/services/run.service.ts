@@ -39,6 +39,7 @@ export class RunService {
     sourceType: 'task' | 'viz';
     sourceId: number;
     scriptPath: string;
+    taskVersion?: number;
     metadata?: {
       pythonVersion?: string;
       workingDirectory?: string;
@@ -62,6 +63,7 @@ export class RunService {
     const runData = {
       sourceType: data.sourceType,
       sourceId: data.sourceId,
+      taskVersion: data.taskVersion || null,
       status: 'idle' as const,
       startTime: now,
       endTime: null,
@@ -110,6 +112,7 @@ export class RunService {
       endTime: now,
       exitCode: data.exitCode !== undefined ? data.exitCode : null,
       errorMessage: data.errorMessage || null,
+      result: data.result || null,
       updatedAt: now,
     });
 
@@ -169,6 +172,31 @@ export class RunService {
       where: { sourceType, sourceId },
       order: { startTime: 'DESC' },
     });
+  }
+
+  /**
+   * Find runs for all versions of a task by task name
+   */
+  async findByTaskName(taskName: string): Promise<Run[]> {
+    // Get all task IDs for this task name
+    const taskRepository = this.dataSource.getRepository(Task);
+    const tasks = await taskRepository.find({
+      where: { name: taskName },
+      select: ['id']
+    });
+    
+    if (tasks.length === 0) {
+      return [];
+    }
+    
+    const taskIds = tasks.map(task => task.id);
+    
+    return await this.runRepository
+      .createQueryBuilder('run')
+      .where('run.sourceType = :sourceType', { sourceType: 'task' })
+      .andWhere('run.sourceId IN (:...taskIds)', { taskIds })
+      .orderBy('run.startTime', 'DESC')
+      .getMany();
   }
 
   /**
@@ -326,6 +354,7 @@ export class RunService {
       sourceType: 'task',
       sourceId: task.id,
       scriptPath,
+      taskVersion: task.version,
       metadata: {
         workingDirectory: configService.getWorkingDirectory(),
         pythonVersion: configService.getPythonExecutable(),

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { publicProcedure } from '../utils/trpc';
 import { getTaskService } from './task.service';
+import { observable } from '@trpc/server/observable';
 
 // Import the run schema from run.publish
 const runSchema = z.object({
@@ -185,6 +186,7 @@ export const taskServiceTrpc = {
       return { success: true };
     }),
 
+    /*
   createNewVersion: publicProcedure
     .input(
       z.object({
@@ -230,9 +232,80 @@ export const taskServiceTrpc = {
       }
       return getTaskService().createNewVersion(frozenTask);
     }),
+    */
 
   getVizHtml: publicProcedure
     .input(z.object({ id: z.number() }))
     .output(z.string())
     .query(async ({ input }) => getTaskService().getVizHtml(input.id)),
+
+  // WebSocket subscriptions for real-time updates
+  onTaskCreate: publicProcedure
+    .subscription(() => {
+      return observable<{
+        eventType: string;
+        timestamp: string;
+        version: number;
+        payload: { task: any };
+      }>((emit) => {
+        const taskService = getTaskService();
+        const eventEmitter = taskService.getEventEmitter();
+
+        const handleCreate = (event: any) => {
+          emit.next(event);
+        };
+
+        eventEmitter.on('task.created', handleCreate);
+
+        return () => {
+          eventEmitter.off('task.created', handleCreate);
+        };
+      });
+    }),
+
+  onTaskUpdate: publicProcedure
+    .subscription(() => {
+      return observable<{
+        eventType: string;
+        timestamp: string;
+        version: number;
+        payload: { task: any };
+      }>((emit) => {
+        const taskService = getTaskService();
+        const eventEmitter = taskService.getEventEmitter();
+
+        const handleUpdate = (event: any) => {
+          emit.next(event);
+        };
+
+        eventEmitter.on('task.updated', handleUpdate);
+
+        return () => {
+          eventEmitter.off('task.updated', handleUpdate);
+        };
+      });
+    }),
+
+  onTaskDelete: publicProcedure
+    .subscription(() => {
+      return observable<{
+        eventType: string;
+        timestamp: string;
+        version: number;
+        payload: { task: any };
+      }>((emit) => {
+        const taskService = getTaskService();
+        const eventEmitter = taskService.getEventEmitter();
+
+        const handleDelete = (event: any) => {
+          emit.next(event);
+        };
+
+        eventEmitter.on('task.deleted', handleDelete);
+
+        return () => {
+          eventEmitter.off('task.deleted', handleDelete);
+        };
+      });
+    }),
 };

@@ -3,10 +3,8 @@ import { DataSource } from 'typeorm';
 import path from 'path';
 import { promises as fs } from 'fs';
 import { configService } from '../../src/services/config.service';
-import { PythonCode } from '../../src/entities/python-code.entity';
 import { Dataset } from '../../src/entities/dataset.entity';
 import { Task } from '../../src/entities/task.entity';
-import { Viz } from '../../src/entities/viz.entity';
 import { Run } from '../../src/entities/run.entity';
 
 let testDataSource: DataSource;
@@ -70,7 +68,7 @@ export const setupTestEnvironment = async (): Promise<DataSource> => {
   testDataSource = new DataSource({
     type: 'sqlite',
     database: testDbPath,
-    entities: [PythonCode, Dataset, Task, Viz, Run],
+    entities: [Dataset, Task, Run],
     synchronize: true,
     logging: false,
     dropSchema: true, // Clean database for each test run

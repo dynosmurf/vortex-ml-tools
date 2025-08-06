@@ -217,7 +217,7 @@ export const TaskScriptForm: React.FC<TaskScriptFormProps> = ({
   };
 
   return (
-    <div className="h-full flex">
+    <div className="h-full flex" data-testid="script-content">
       {/* Script Editor - Left Panel */}
       <Panel size="lg">
         <PanelHeader>

@@ -10,7 +10,13 @@
     "format:check": "prettier --check .",
     "typecheck": "concurrently \"pnpm --filter vortex-server typecheck\" \"pnpm --filter vortex-client typecheck\" --names \"server,client\" --prefix-colors \"blue,green\"",
     "typecheck:client": "pnpm --filter vortex-client typecheck",
-    "typecheck:server": "pnpm --filter vortex-server typecheck"
+    "typecheck:server": "pnpm --filter vortex-server typecheck",
+    "cypress:open": "cypress open",
+    "cypress:run": "cypress run",
+    "cypress:run:headless": "cypress run --headless",
+    "test:e2e": "start-server-and-test dev http://localhost:5173 cypress:run",
+    "test:e2e:open": "start-server-and-test dev http://localhost:5173 cypress:open",
+    "test:e2e:headless": "start-server-and-test dev http://localhost:5173 cypress:run:headless"
   },
   "keywords": [],
   "author": "",
@@ -25,7 +31,10 @@
     ]
   },
   "devDependencies": {
+    "@cypress/vite-dev-server": "^7.0.0",
     "concurrently": "^8.2.2",
-    "prettier": "^3.4.2"
+    "cypress": "^14.5.4",
+    "prettier": "^3.4.2",
+    "start-server-and-test": "^2.0.11"
   }
 }

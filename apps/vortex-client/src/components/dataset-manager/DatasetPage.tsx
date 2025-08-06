@@ -190,8 +190,8 @@ export const DatasetPage: React.FC = () => {
       {/* Dataset Details - Main Content Area */}
       <MainContent>
         {selectedDataset ? (
-          <div className="h-full overflow-y-auto">
-            <div className="bg-white m-6 rounded-lg border border-gray-200 p-6">
+          <div className="h-full overflow-y-auto" data-testid="dataset-preview">
+            <div className="bg-white m-6 rounded-lg border border-gray-200 p-6" data-testid="dataset-metadata">
               <div className="mb-6">
                 <h2 className="text-2xl font-bold text-gray-900 mb-2">
                   {selectedDataset.name}

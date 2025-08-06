@@ -32,6 +32,7 @@ export const TaskEditorTabs: React.FC<TaskTabsProps> = ({
         {tabs.map((tab) => (
           <button
             key={tab.id}
+            data-testid={`${tab.id}-tab`}
             onClick={() => onTabChange(tab.id)}
             className={`py-4 px-1 border-b-2 font-medium text-sm whitespace-nowrap flex items-center space-x-2 ${
               activeTab === tab.id

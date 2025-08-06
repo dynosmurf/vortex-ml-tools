@@ -40,9 +40,9 @@ export const DatasetList: React.FC<DatasetListProps> = ({
 }) => {
   return (
 
-        <div className="space-y-3">
+        <div className="space-y-3" data-testid="dataset-list">
           {datasets.length === 0 ? (
-            <div className="text-center py-8 text-gray-500">
+            <div className="text-center py-8 text-gray-500" data-testid="empty-datasets-message">
               <p>No datasets found</p>
             </div>
           ) : (

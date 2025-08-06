@@ -14,9 +14,9 @@ export const TaskList: React.FC<TaskListProps> = ({
   onTaskSelect,
 }) => {
   return (
-    <div>
+    <div data-testid="task-list">
       {tasks.length === 0 ? (
-        <div className="text-center py-12">
+        <div className="text-center py-12" data-testid="empty-tasks-message">
           <div className="text-gray-500 text-lg mb-4">
             No dataset tasks found
           </div>

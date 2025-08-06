@@ -72,7 +72,7 @@ export class TaskService {
     return this.taskEventEmitter;
   }
 
-  private async joinDatasets(task: Task): Promise<void> {
+  private async joinGeneratedDatasets(task: Task): Promise<void> {
     try {
       const datasets = await this.datasetRepository.find({
         where: {
@@ -117,7 +117,7 @@ export class TaskService {
 
     // Load generated datasets for each task
     for (const task of tasks) {
-      await this.joinDatasets(task);
+      await this.joinGeneratedDatasets(task);
       await this.joinLatestRun(task);
     }
     return tasks;
@@ -146,7 +146,7 @@ export class TaskService {
 
     // TODO can this be handled with a relation in TypeORM?
     for (const task of tasks) {
-      await this.joinDatasets(task);
+      await this.joinGeneratedDatasets(task);
       await this.joinLatestRun(task);
     }
 
@@ -161,7 +161,7 @@ export class TaskService {
     });
 
     if (task) {
-      await this.joinDatasets(task);
+      await this.joinGeneratedDatasets(task);
       await this.joinLatestRun(task);
     }
 
@@ -256,12 +256,9 @@ export class TaskService {
 
     const task = this.taskRepository.create(taskData);
 
-    // TODO is this still the behavior we want?
-    // await this.freezeTasksWithDependencies(task.inputDatasets);
-
     let savedTask = await this.taskRepository.save(task);
 
-    await this.joinDatasets(savedTask);
+    await this.joinGeneratedDatasets(savedTask);
     await this.joinLatestRun(savedTask);
 
     this.taskEventEmitter.emitCreateEvent(savedTask)
@@ -283,42 +280,88 @@ export class TaskService {
   ): Promise<Task> {
     console.log(`[TaskService] Updating dataset task ${id}`);
 
+    await this.validateNameProvided(taskData);
+
     let task = await this.findById(id);
     if (!task) {
       throw new Error('Task not found');
     }
 
-    // If task is frozen, update is not allowed, increment the version and perform updates
-    // on new version
-    if (task.status === 'frozen') {
-      console.warn(`[TaskService] Attempted to update frozen task ${id}`);
-      task = await this.createNewVersion(task);
+    if (!taskData.name || !taskData.name.trim()) {
+      throw new Error('Task name is required');
     }
 
     if (taskData.name && task.name !== taskData.name) {
       // We are changing the name, ensure we are not changing to a name that already exists
       await this.validateNameUnique(taskData);
-
-      // if the new name is unique we should update this task and all previous versions
-      // TODO: Not sure if this is the correct behavior
-      // Updating name should update name of all previous versions of this task.
-      const prev_versions = await this.taskRepository.find({
-        where: { name: task.name },
-      });
-      console.log(
-        `[TaskService] Updating name of ${prev_versions.length} previous versions of task ${id}`
-      );
-
-      for (const prev_version of prev_versions) {
-        prev_version.name = taskData.name;
-        await this.taskRepository.save(prev_version);
-      }
     }
 
     // Validate any dataset references if they're being updated
     if (taskData.inputDatasets && taskData.inputDatasets.length > 0) {
       await this.validateInputDatasetReferences(taskData);
-      await this.freezeTasksWithDependencies(taskData.inputDatasets);
+    }
+
+    // Check if task has any generatedDatasets
+    await this.joinGeneratedDatasets(task)
+
+    console.log("????", task);
+
+    const prev_versions = await this.taskRepository.find({
+      where: { name: task.name },
+      order: { version: 'DESC' },
+    });
+
+    // task has been executed and produced output it is closed for modification
+    if (task.generatedDatasets.length > 0) {
+      if (task.status !== 'frozen') {
+        await this.updateStatus(task.id, 'frozen')
+        task = await this.findById(id);
+        if (!task) {
+          throw new Error(`Error updating status of task id: ${id} to frozen`);
+        }
+        console.warn("Task frozen during update operation.")
+      }
+
+      // is the task referenced by id the latest version of this task?
+      if (prev_versions.length > 0 && prev_versions[0].id === task.id) {
+        console.warn(
+          `[TaskService] Task ${task.id} is not the latest version, creating a new version instead`
+        );
+        const newTask = await this.createNewVersion(task, taskData);
+        this.taskEventEmitter.emitCreateEvent(newTask);
+
+        // handle previous versions name update
+        if (taskData.name.trim() !== task.name.trim()) {
+          for (const prev_version of prev_versions) {
+            prev_version.name = taskData.name;
+            let modifiedNameTask = await this.taskRepository.save(prev_version);
+            this.taskEventEmitter.emitUpdateEvent(modifiedNameTask);
+          }
+        }
+        return newTask;
+      } else {
+        throw new Error(`Task ${task.id} is not the latest version, cannot create new version`);
+      }
+    }
+
+    // if the task is not frozen and has no generated datasets we can perform the update
+
+    // if the new name is unique we should update this task and all previous versions
+    // TODO: Not sure if this is the correct behavior
+    // Updating name should update name of all previous versions of this task.
+
+    console.log(
+      `[TaskService] Updating name of ${prev_versions.length} previous versions of task ${id}`
+    );
+
+    // handle previous versions name update
+    if (taskData.name.trim() !== task.name.trim()) {
+      for (const prev_version of prev_versions) {
+        prev_version.name = taskData.name;
+        let modifiedNameTask = await this.taskRepository.save(prev_version);
+        console.log("[TaskService] Updated previous version name:", modifiedNameTask.version);
+        this.taskEventEmitter.emitUpdateEvent(modifiedNameTask);
+      }
     }
 
     // Add updatedAt timestamp to the update data
@@ -334,7 +377,7 @@ export class TaskService {
     if (!updatedTask) {
       throw new Error(`Error updating task id: ${id}`);
     }
-    await this.joinDatasets(updatedTask);
+    await this.joinGeneratedDatasets(updatedTask);
     await this.joinLatestRun(updatedTask);
 
     this.taskEventEmitter.emitUpdateEvent(task)
@@ -348,7 +391,7 @@ export class TaskService {
     }
 
     if (task.status === status) {
-      await this.joinDatasets(task);
+      await this.joinGeneratedDatasets(task);
       await this.joinLatestRun(task);
       return task;
     }
@@ -365,14 +408,14 @@ export class TaskService {
     if (!updatedTask) {
       throw new Error(`Error updating task id: ${id}`);
     }
-    await this.joinDatasets(updatedTask);
+    await this.joinGeneratedDatasets(updatedTask);
     await this.joinLatestRun(updatedTask);
 
     this.taskEventEmitter.emitUpdateEvent(task)
     return updatedTask;
   }
 
-  async createNewVersion(frozenTask: Task): Promise<Task> {
+  async createNewVersion(frozenTask: Task, updateData: Partial<Task>): Promise<Task> {
     console.log(
       `[TaskService] Creating new version from frozen task ${frozenTask.id}`
     );
@@ -385,22 +428,34 @@ export class TaskService {
 
     const now = new Date();
 
-    const newTask = this.taskRepository.create({
-      name: frozenTask.name,
-      description: frozenTask.description,
-      script: frozenTask.script,
-      tags: frozenTask.tags || [],
-      status: 'draft',
+    const taskData = {
+      name: updateData.name || frozenTask.name,
+      type: frozenTask.type,
+      description: updateData.description || frozenTask.description,
+      script: updateData.script || frozenTask.script,
+      tags: updateData.tags || frozenTask.tags || [],
+      status: 'draft' as const,
       version: frozenTask.version + 1,
-      inputDatasets: frozenTask.inputDatasets || [],
+      inputDatasets: updateData.inputDatasets || frozenTask.inputDatasets || [],
       rerunAutomatically: frozenTask.rerunAutomatically || false,
-      frozenFromTaskId: frozenTask.id, // Link to the original task
       createdAt: now,
       updatedAt: now,
-      generatedDatasets: [],
-    });
+    }
 
-    return await this.taskRepository.save(newTask);
+    await this.validateNameProvided(taskData);
+    // Note name does not need to be unique
+    await this.validateInputDatasetReferences(taskData);
+
+    const task = this.taskRepository.create(taskData);
+
+    let savedTask = await this.taskRepository.save(task);
+
+    await this.joinGeneratedDatasets(savedTask);
+    await this.joinLatestRun(savedTask);
+
+    this.taskEventEmitter.emitCreateEvent(savedTask)
+
+    return savedTask;
   }
 
   async delete(id: number): Promise<void> {
@@ -560,14 +615,17 @@ export class TaskService {
 
 
       if ( status === 'error' || status === 'cancelled') {
-        await this.updateStatus(task.id, 'error')
+        let modifiedTask = await this.updateStatus(task.id, 'error')
+        this.taskEventEmitter.emitUpdateEvent(modifiedTask);
       }
       if (status ==='completed') {
-        await this.updateStatus(task.id, 'completed') 
+        let modifiedTask = await this.updateStatus(task.id, 'completed') 
+        this.taskEventEmitter.emitUpdateEvent(modifiedTask);
       }
 
       if (status === 'completed' && result) {
         try {
+          console.log(`[TaskService] Creating datasets from result for task ${task.id}, result:`, JSON.stringify(result, null, 2));
           // Create datasets from the result
           await this.createDatasetsFromResult(task, result);
           console.log(`[TaskService] Task ${task.id} completed successfully`);
@@ -723,39 +781,39 @@ export class TaskService {
     task: Task,
     result: any
   ): Promise<Dataset[]> {
-    const isReExecution =
-      task.status === 'frozen' || task.status === 'completed';
+    console.log(`[TaskService] createDatasetsFromResult called for task ${task.id}`);
+    
     const datasets: Dataset[] = [];
     let datasetVersion = 1;
     let previousDatasetId: number | null = null;
 
-    if (isReExecution) {
-      const existingDatasets = await this.datasetRepository.find({
-        where: { sourceTaskId: task.id, status: 'completed' },
-        order: { version: 'DESC' },
-      });
+    // Find any existing datasets for this task
+    const existingDatasets = await this.datasetRepository.find({
+      where: { sourceTaskId: task.id, status: 'completed' },
+      order: { version: 'DESC' },
+    });
 
-      if (existingDatasets.length > 0) {
-        const latestDataset = existingDatasets[0];
-        const resultsAreDifferent = await this.compareDatasetResults(
-          latestDataset,
-          result
+    if (existingDatasets.length > 0) {
+      // This is a re-execution of the same task
+      const latestDataset = existingDatasets[0];
+      const resultsAreDifferent = await this.compareDatasetResults(
+        latestDataset,
+        result
+      );
+
+      if (resultsAreDifferent) {
+        console.log(
+          `[TaskService] Re-execution produced different results, creating new version`
         );
-
-        if (resultsAreDifferent) {
-          console.log(
-            `[TaskService] Re-execution produced different results, creating new version`
-          );
-          datasetVersion = latestDataset.version + 1;
-          previousDatasetId = latestDataset.id;
-        } else {
-          console.log(
-            `[TaskService] Re-execution produced identical results, returning existing datasets`
-          );
-          return existingDatasets.filter(
-            d => d.version === latestDataset.version
-          );
-        }
+        datasetVersion = latestDataset.version + 1;
+        previousDatasetId = latestDataset.id;
+      } else {
+        console.log(
+          `[TaskService] Re-execution produced identical results, returning existing datasets`
+        );
+        return existingDatasets.filter(
+          d => d.version === latestDataset.version
+        );
       }
     }
 
@@ -795,7 +853,6 @@ export class TaskService {
             fileSize: output.fileSize || 0,
             executionTime: result.executionTime,
             sourceTaskId: task.id,
-            sourceType: 'dataset-task',
             version: datasetVersion,
             previousDatasetId: previousDatasetId,
           });
@@ -828,7 +885,6 @@ export class TaskService {
         fileSize: result.fileSize,
         executionTime: result.executionTime,
         sourceTaskId: task.id,
-        sourceType: 'dataset-task',
         version: datasetVersion,
         previousDatasetId: previousDatasetId,
       });
@@ -850,33 +906,34 @@ export class TaskService {
       throw new Error('Task not found');
     }
 
+    // find the latest successful run for this task
     if (task.type !== 'viz') {
       throw new Error('Task is not a visualization task');
     }
 
-    // Load generated datasets for this task
-    await this.joinDatasets(task);
+    const completedRuns = await this.runRepository.find({
+      where: {
+        sourceType: 'task',
+        sourceId: task.id,
+        status: 'completed',
+      },
+      order: { createdAt: 'DESC' },
+    });
+       
 
-    if (!task.generatedDatasets || task.generatedDatasets.length === 0) {
-      throw new Error('No output datasets found for visualization task');
-    }
+    if (completedRuns.length === 0) {
+      throw new Error('No completed runs found for visualization task');
+    } 
 
-    // Get the first (and typically only) output dataset
-    const outputDataset = task.generatedDatasets[0];
-
-    if (!outputDataset.filePath) {
-      throw new Error('Output dataset missing file path');
-    }
-
-    if (outputDataset.status !== 'completed') {
-      throw new Error('Output dataset not completed');
-    }
+    // Get the latest completed run
+    // Note: This assumes runs are sorted by createdAt in descending order
+    const latestRun = completedRuns[0];
 
     try {
       // Read the full content of the dataset file as string
       const fs = await import('fs/promises');
-      const htmlContent = await fs.readFile(outputDataset.filePath, 'utf-8');
-      
+      const htmlContent = await fs.readFile(latestRun.result.htmlFilePath, 'utf-8');
+
       console.log(`[TaskService] Successfully loaded HTML content for task ${id}, length: ${htmlContent.length}`);
       return htmlContent;
     } catch (error) {

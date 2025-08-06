@@ -28,7 +28,7 @@ export const DatasetPreviewTab: React.FC<DatasetPreviewTabProps> = ({
       </h4>
       <div className="border border-gray-200 rounded-lg max-h-96 w-full overflow-hidden">
         <div className="overflow-auto">
-          <table className="w-full divide-y divide-gray-200">
+          <table className="w-full divide-y divide-gray-200" data-testid="dataset-table">
             <thead className="bg-gray-50 sticky top-0">
               <tr>
                 {Object.keys(data[0]).map((column) => (

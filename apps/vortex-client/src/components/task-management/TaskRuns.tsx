@@ -26,11 +26,11 @@ export const TaskRuns: React.FC<TaskRunsProps> = ({ task }) => {
 
   // Load runs when task changes
   useEffect(() => {
-    if (task?.id) {
+    if (task?.name) {
       setLoadingRuns(true);
-      trpc.runService.getRunsForSource.query({
-        sourceType: 'task',
-        sourceId: task.id,
+      // Use the new endpoint to get runs for all versions of the task
+      trpc.runService.getRunsForTaskName.query({
+        taskName: task.name,
       })
         .then((fetchedRuns) => {
           setRuns(fetchedRuns);
@@ -56,7 +56,7 @@ export const TaskRuns: React.FC<TaskRunsProps> = ({ task }) => {
       setSelectedRun(null);
       setRunOutput([]);
     }
-  }, [task?.id]);
+  }, [task?.name]);
 
   // Load output when selected run changes
   useEffect(() => {
@@ -170,7 +170,7 @@ export const TaskRuns: React.FC<TaskRunsProps> = ({ task }) => {
   };
 
   return (
-    <div className="flex-1 overflow-hidden">
+    <div className="flex-1 overflow-hidden" data-testid="runs-content">
       <div className="h-full flex">
         {/* Runs History - Left Panel */}
         <div className="w-1/3 border-r border-gray-200 flex flex-col">
@@ -178,12 +178,12 @@ export const TaskRuns: React.FC<TaskRunsProps> = ({ task }) => {
           <div className="p-4 border-b border-gray-200 bg-gray-50">
             <h3 className="text-lg font-medium text-gray-900">Execution History</h3>
             <p className="text-sm text-gray-600 mt-1">
-              {task.name} - Version {task.version}
+              {task.name} - All Versions
             </p>
           </div>
 
           {/* Runs List */}
-          <div className="flex-1 overflow-auto">
+          <div className="flex-1 overflow-auto" data-testid="run-results">
             {loadingRuns ? (
               <div className="flex items-center justify-center py-8">
                 <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>
@@ -202,9 +202,16 @@ export const TaskRuns: React.FC<TaskRunsProps> = ({ task }) => {
                     }`}
                   >
                     <div className="flex items-center justify-between mb-2">
-                      <span className="text-sm font-medium text-gray-900">
-                        Run #{run.id}
-                      </span>
+                      <div className="flex items-center space-x-2">
+                        <span className="text-sm font-medium text-gray-900">
+                          Run #{run.id}
+                        </span>
+                        {run.taskVersion && (
+                          <span className="inline-flex px-2 py-1 text-xs font-medium rounded bg-gray-100 text-gray-600">
+                            v{run.taskVersion}
+                          </span>
+                        )}
+                      </div>
                       <span className={`inline-flex px-2 py-1 text-xs font-medium rounded-full ${getStatusColor(run.status)}`}>
                         {run.status === 'running' && (
                           <svg className="animate-spin -ml-1 mr-1 h-3 w-3 text-current" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
@@ -244,7 +251,18 @@ export const TaskRuns: React.FC<TaskRunsProps> = ({ task }) => {
           <div className="p-4 border-b border-gray-200 bg-gray-50">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-medium text-gray-900">
-                {selectedRun ? `Run #${selectedRun.id} Output` : 'Select a Run'}
+                {selectedRun ? (
+                  <span>
+                    Run #{selectedRun.id} Output
+                    {selectedRun.taskVersion && (
+                      <span className="ml-2 text-sm font-normal text-gray-600">
+                        (v{selectedRun.taskVersion})
+                      </span>
+                    )}
+                  </span>
+                ) : (
+                  'Select a Run'
+                )}
               </h3>
               {selectedRun && (
                 <span className={`inline-flex px-2 py-1 text-xs font-medium rounded-full ${getStatusColor(selectedRun.status)}`}>
@@ -285,6 +303,7 @@ export const TaskRuns: React.FC<TaskRunsProps> = ({ task }) => {
             ) : runOutput.length > 0 ? (
               <div 
                 ref={outputRef}
+                data-testid="run-output"
                 className="h-full overflow-auto bg-gray-900 text-green-400 font-mono text-sm p-4"
                 style={{ 
                   fontFamily: 'Menlo, Monaco, "Courier New", monospace',
@@ -320,7 +339,7 @@ export const TaskRuns: React.FC<TaskRunsProps> = ({ task }) => {
                 )}
                 
                 {selectedRun.status === 'error' && selectedRun.errorMessage && (
-                  <div className="mt-4 border-t border-red-600 pt-4">
+                  <div className="mt-4 border-t border-red-600 pt-4" data-testid="run-error">
                     <div className="text-red-400 font-bold mb-2">
                       ❌ Execution Error:
                     </div>

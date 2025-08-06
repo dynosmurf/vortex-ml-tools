@@ -29,7 +29,7 @@ describe('TaskService Integration Tests', () => {
       expect(createdTask.status).toBe('draft');
       expect(createdTask.version).toBe(1);
       expect(createdTask.tags).toEqual([]);
-      expect(createdTask.inputDatasets).toBeNull();
+      expect(createdTask.inputDatasets).toEqual([]);
       expect(createdTask.rerunAutomatically).toBe(false);
     });
 
@@ -245,7 +245,7 @@ describe('TaskService Integration Tests', () => {
       await taskRepository.update(originalTask.id, { status: 'frozen' });
       const frozenTask = await taskService.findById(originalTask.id);
 
-      const newVersion = await taskService.createNewVersion(frozenTask!);
+      const newVersion = await taskService.createNewVersion(frozenTask!, {});
 
       expect(newVersion.name).toBe(originalTask.name);
       expect(newVersion.version).toBe(originalTask.version + 1);
@@ -286,9 +286,9 @@ describe('TaskService Integration Tests', () => {
 
       const createdTask = await taskService.create(taskData);
       
-      // Access private method using reflection
-      const taskServiceAny = taskService as any;
-      const completeScript = taskServiceAny.buildCompleteScript(createdTask, [], '/tmp/test-data');
+      // Import and use the buildCompleteTaskScript function
+      const { buildCompleteTaskScript } = require('../../src/services/task.templates');
+      const completeScript = buildCompleteTaskScript(createdTask, [], '/tmp/test-data', '/tmp/datasets');
 
       // Verify script contains expected components
       expect(completeScript).toContain('import sys');
@@ -318,9 +318,9 @@ print(f"result: {x}")`,
 
       const createdTask = await taskService.create(taskData);
       
-      // Access private method using reflection
-      const taskServiceAny = taskService as any;
-      const completeScript = taskServiceAny.buildCompleteScript(createdTask, [], '/tmp/test-data');
+      // Import and use the buildCompleteTaskScript function
+      const { buildCompleteTaskScript } = require('../../src/services/task.templates');
+      const completeScript = buildCompleteTaskScript(createdTask, [], '/tmp/test-data', '/tmp/datasets');
 
       // Verify all lines are properly indented
       expect(completeScript).toContain('    print("line 1")');

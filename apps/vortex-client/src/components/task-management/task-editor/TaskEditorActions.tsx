@@ -9,7 +9,6 @@ interface TaskEditorActionsProps {
   onCancel?: () => void;
   onExecute: () => void;
   onDelete: () => void;
-  onCreateNewVersion: () => void;
 }
 
 export const TaskEditorActions: React.FC<TaskEditorActionsProps> = ({
@@ -19,7 +18,6 @@ export const TaskEditorActions: React.FC<TaskEditorActionsProps> = ({
   onCancel,
   onExecute,
   onDelete,
-  onCreateNewVersion,
 }) => {
   if (showCreateForm || !task) {
     // Creating new task
@@ -33,6 +31,7 @@ export const TaskEditorActions: React.FC<TaskEditorActionsProps> = ({
         </button>
         <button
           onClick={onCreate}
+          data-testid="save-task-button"
           className="px-4 py-2 text-sm font-medium text-white bg-blue-600 border border-transparent rounded-md shadow-sm hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
         >
           Create Task
@@ -44,18 +43,10 @@ export const TaskEditorActions: React.FC<TaskEditorActionsProps> = ({
   // Existing task
   return (
     <div className="flex items-center space-x-3">
-      {task.status === 'frozen' && (
-        <button
-          onClick={onCreateNewVersion}
-          className="px-3 py-1.5 text-sm font-medium text-blue-700 bg-blue-100 border border-blue-300 rounded-md hover:bg-blue-200 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
-        >
-          Create New Version
-        </button>
-      )}
-
       {(task.status === 'draft' || task.status === 'completed' || task.status === 'frozen' || task.status === 'error') && (
         <button
           onClick={onExecute}
+          data-testid="execute-task-button"
           className="px-3 py-1.5 text-sm font-medium text-white bg-green-600 border border-transparent rounded-md hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500"
         >
           {task.status === 'frozen' ? 'Run' : task.status === 'error' ? 'Retry' : task.status === 'completed' ? 'Re-run' : 'Execute'}
@@ -65,6 +56,7 @@ export const TaskEditorActions: React.FC<TaskEditorActionsProps> = ({
       {task.status === 'executing' && (
         <button
           disabled
+          data-testid="executing-button"
           className="px-3 py-1.5 text-sm font-medium text-white bg-blue-500 border border-transparent rounded-md opacity-75 cursor-not-allowed flex items-center"
         >
           <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
@@ -77,6 +69,7 @@ export const TaskEditorActions: React.FC<TaskEditorActionsProps> = ({
 
       <button
         onClick={onDelete}
+        data-testid="delete-task-button"
         className="px-3 py-1.5 text-sm font-medium text-white bg-red-600 border border-transparent rounded-md hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500"
       >
         Delete

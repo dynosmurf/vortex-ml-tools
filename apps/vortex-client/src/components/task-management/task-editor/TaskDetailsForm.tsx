@@ -33,7 +33,7 @@ export const TaskDetailsForm: React.FC<TaskDetailsFormProps> = ({
   };
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="p-6 space-y-6" data-testid="details-content">
       {/* Name */}
       <div>
         <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -41,6 +41,7 @@ export const TaskDetailsForm: React.FC<TaskDetailsFormProps> = ({
         </label>
         <input
           type="text"
+          data-testid="task-name-input"
           value={name}
           onChange={(e) => onNameChange(e.target.value)}
           disabled={!canEdit}
@@ -55,6 +56,7 @@ export const TaskDetailsForm: React.FC<TaskDetailsFormProps> = ({
           Description
         </label>
         <textarea
+          data-testid="task-description-input"
           value={description}
           onChange={(e) => onDescriptionChange(e.target.value)}
           disabled={!canEdit}

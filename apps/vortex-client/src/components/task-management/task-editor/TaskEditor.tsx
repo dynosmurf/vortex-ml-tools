@@ -84,14 +84,24 @@ interface TaskEditorProps {
   onTabChange?: (tab: TaskTabType) => void;
 }
 
-const defaultScript = `# Use task.inputs to access input datasets 
-print('task.inputs:', task.inputs);
+const defaultScript = `import pandas as pd
 
-# Create one or more RawDataset instances
-dataset = RawDataset(pd.DataFrame())
+# Use task.inputs to access input datasets 
+print('task.inputs:', task.inputs)
 
-# Pass the dataset/s to the task as its output
-task.output(dataset)  # ← Set the output dataset for this task
+# Create sample data
+data = {
+    'id': [1, 2, 3, 4, 5],
+    'name': ['Alice', 'Bob', 'Charlie', 'Diana', 'Eve'],
+    'value': [10, 20, 30, 40, 50]
+}
+df = pd.DataFrame(data)
+
+# Create a dataset with proper name and description
+dataset = DataframeDataset("sample-dataset", "Sample dataset created by task", df)
+
+# Output the dataset
+task.output(dataset)
 `;
 
 const initialFormData = {
@@ -272,29 +282,6 @@ const TaskEditor: React.FC<TaskEditorProps> = ({
     setFormData(prev => ({ ...prev, tags: newTags }));
   };
 
-  const handleCreateNewVersion = async (task: Task) => {
-    try {
-      const newTask = await trpc.taskService.createNewVersion.mutate({
-        frozenTaskId: task.id,
-        updates: {
-          name: formData.name,
-          description: formData.description,
-          script: formData.script,
-          tags: formData.tags,
-        },
-      });
-      // Refetch to get complete task data
-      const fullTask = await trpc.taskService.getById.query({
-        id: (newTask as { id: number }).id,
-      });
-      if (fullTask) {
-        onTaskCreate({ ...fullTask, type: selectedTask?.type || 'task' } as Task);
-      }
-    } catch (error) {
-      console.error('Failed to create new version:', error);
-    }
-  };
-
   const handleDelete = async (task: Task) => {
     if (window.confirm('Are you sure you want to delete this task?')) {
       try {
@@ -319,9 +306,9 @@ const TaskEditor: React.FC<TaskEditorProps> = ({
     managerRef.current?.forceSaveNow();
     // Call the execute mutation and get the runId
     try {
-      const result = await trpc.taskService.execute.mutate({ id: selectedTask.id });
-      if (result && result.runId) {
-        setCurrentRunId(result.runId);
+      const run = await trpc.taskService.execute.mutate({ id: selectedTask.id });
+      if (run && run.id) {
+        setCurrentRunId(run.id);
       }
     } catch (err) {
       console.error('Failed to start execution:', err);
@@ -335,7 +322,6 @@ const TaskEditor: React.FC<TaskEditorProps> = ({
       const refreshedTask = await trpc.taskService.getById.query({
         id: selectedTask.id
       });
-      console.log("REFRESHING!!!!!", refreshedTask)
       if (refreshedTask && onTaskUpdate) {
         onTaskUpdate({ ...refreshedTask, type: selectedTask?.type || 'task' } as Task);
       }
@@ -352,8 +338,7 @@ const TaskEditor: React.FC<TaskEditorProps> = ({
     const sub = trpc.runService.onRunUpdate.subscribe(
       { runId: selectedTask.latestRun.id },
       {
-        onData: (event) => {
-          console.log(">>>>>>>>", event)
+        onData: () => {
           handleRefreshTask()
         },
         onError: (err) => {
@@ -421,7 +406,7 @@ const TaskEditor: React.FC<TaskEditorProps> = ({
     };
 
     return (
-      <div className={`flex items-center gap-1 text-sm ${getStatusColor()}`}>
+      <div className={`flex items-center gap-1 text-sm ${getStatusColor()}`} data-testid="script-saved-indicator">
         <span className={saveStatus === 'saving' ? 'animate-spin' : ''}>{getStatusIcon()}</span>
         <span>{getStatusText()}</span>
       </div>
@@ -496,17 +481,18 @@ const TaskEditor: React.FC<TaskEditorProps> = ({
   }
 
   return (
-    <div className="h-full flex flex-col">
+    <div className="h-full flex flex-col" data-testid="task-editor">
       {/* Task Header with Actions */}
       <div className="px-6 py-4 border-gray-200">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-semibold text-gray-900">
+            <h1 className="text-2xl font-semibold text-gray-900" data-testid="task-name-display">
               {showCreateForm ? 'Create New Task' : selectedTask?.name}
             </h1>
             {selectedTask && (
               <div className="flex items-center space-x-3 mt-1">
                 <span
+                  data-testid="execution-status"
                   className={`inline-flex px-2 py-1 text-xs font-medium rounded-full ${
                     selectedTask.status === 'completed'
                       ? 'bg-green-100 text-green-800'
@@ -542,9 +528,6 @@ const TaskEditor: React.FC<TaskEditorProps> = ({
             onCancel={showCreateForm ? handleCancel : undefined}
             onExecute={() => selectedTask && handleExecute(selectedTask)}
             onDelete={() => selectedTask && handleDelete(selectedTask)}
-            onCreateNewVersion={() =>
-              selectedTask && handleCreateNewVersion(selectedTask)
-            }
           />
         </div>
       </div>

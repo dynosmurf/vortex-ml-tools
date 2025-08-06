@@ -1,0 +1,36 @@
+{
+  "tasks": [
+    {
+      "name": "Sample Data Analysis Task",
+      "description": "A sample task for testing the workflow",
+      "script": "import pandas as pd\nimport numpy as np\n\n# Create sample data\ndata = {\n    'id': range(1, 101),\n    'value': np.random.randn(100),\n    'category': np.random.choice(['A', 'B', 'C'], 100)\n}\n\ndf = pd.DataFrame(data)\nprint(f'Created dataset with {len(df)} rows')\n\n# Save to CSV\ndf.to_csv('sample_data.csv', index=False)\n\n# Basic statistics\nprint(f'Mean value: {df[\"value\"].mean():.2f}')\nprint(f'Category counts:')\nprint(df['category'].value_counts())"
+    },
+    {
+      "name": "Viz Data Generator",
+      "description": "Task that generates data for visualizations", 
+      "script": "import pandas as pd\nimport numpy as np\nimport matplotlib.pyplot as plt\nimport seaborn as sns\n\n# Generate time series data\ndates = pd.date_range('2023-01-01', periods=100, freq='D')\nvalues = np.cumsum(np.random.randn(100)) + 100\n\nts_data = pd.DataFrame({\n    'date': dates,\n    'value': values\n})\n\n# Save time series\nts_data.to_csv('timeseries_data.csv', index=False)\n\n# Create simple plot\nplt.figure(figsize=(10, 6))\nplt.plot(ts_data['date'], ts_data['value'])\nplt.title('Sample Time Series')\nplt.xlabel('Date')\nplt.ylabel('Value')\nplt.savefig('timeseries_plot.png')\nplt.close()\n\nprint('Generated time series data and plot')"
+    }
+  ],
+  "sampleData": {
+    "csv": {
+      "headers": ["id", "name", "score", "department"],
+      "rows": [
+        [1, "Alice", 85, "Engineering"],
+        [2, "Bob", 92, "Marketing"], 
+        [3, "Charlie", 78, "Sales"],
+        [4, "Diana", 96, "Engineering"],
+        [5, "Eve", 88, "Marketing"]
+      ]
+    }
+  },
+  "expectedOutputs": {
+    "basicTask": {
+      "files": ["sample_data.csv"],
+      "outputText": ["Created dataset with", "Mean value:", "Category counts:"]
+    },
+    "vizTask": {
+      "files": ["timeseries_data.csv", "timeseries_plot.png"],
+      "outputText": ["Generated time series data and plot"]
+    }
+  }
+}

@@ -16,6 +16,7 @@ export interface Run {
   id: number;
   sourceType: 'task' | 'viz';
   sourceId: number;
+  taskVersion?: number | null;
   status: 'idle' | 'running' | 'completed' | 'error' | 'cancelled';
   startTime: Date;
   endTime: Date | null;
