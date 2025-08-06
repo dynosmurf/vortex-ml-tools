@@ -20,8 +20,8 @@ export interface InputColumnSpec {
   description?: string;
 }
 
-@Entity('visualizations')
-export class Visualization {
+@Entity('vizs')
+export class Viz {
   @PrimaryGeneratedColumn()
   id!: number;
 
@@ -34,9 +34,6 @@ export class Visualization {
   @Column({ type: 'text' })
   script!: string;
 
-  @Column({ type: 'text', nullable: true })
-  renderedHtml!: string | null;
-
   @Column({
     type: 'varchar',
     length: 50,
@@ -47,11 +44,7 @@ export class Visualization {
   @Column({ type: 'text', nullable: true })
   errorMessage!: string | null;
 
-  @Column({ type: 'json', nullable: true })
-  executionOutput!: string[] | null;
 
-  @Column({ type: 'datetime', nullable: true })
-  lastExecutionStartedAt!: Date | null;
 
   @Column({ type: 'json', nullable: true })
   tags!: string[] | null;
@@ -60,7 +53,8 @@ export class Visualization {
   version!: number;
 
   @Column({ type: 'integer', nullable: true })
-  frozenFromVisualizationId!: number | null;
+  frozenFromVizId!: number | null;
+
 
   // Input dataset dependencies - can be zero, one, or multiple datasets
   @Column({ type: 'json', nullable: true })

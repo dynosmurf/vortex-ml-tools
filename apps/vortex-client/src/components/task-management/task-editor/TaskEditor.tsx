@@ -3,11 +3,12 @@ import { trpc } from '../../../api';
 import { TaskDetailsForm } from './TaskDetailsForm';
 import { InputsForm } from '../../shared/InputsForm';
 import { TaskScriptForm } from './TaskScriptForm';
+import { TaskRuns } from '../TaskRuns';
 import { TaskEditorActions } from './TaskEditorActions'
 import { TaskEditorTabs } from './TaskEditorTabs'
 
 
-export type DatasetTaskTabType = 'details' | 'inputs' | 'script';
+export type TaskTabType = 'details' | 'inputs' | 'script' | 'runs';
 
 export interface InputColumnSpec {
   name: string;
@@ -72,7 +73,7 @@ export class AutosaveManager<T extends object> {
   }
 }
 
-export interface DatasetTask {
+export interface Task {
   id: number;
   name: string;
   description: string;
@@ -80,7 +81,7 @@ export interface DatasetTask {
   tags: string[];
   status: 'draft' | 'executing' | 'completed' | 'error' | 'frozen';
   error: string | null;
-  executionOutput: string[];
+  executionOutput: string[] | null;
   version: number;
   frozenFromTaskId: number | null;
   inputDatasets: InputDatasetDependency[] | null;
@@ -106,15 +107,15 @@ interface TaskFormData {
 }
 
 interface TaskEditorProps {
-  selectedTask: DatasetTask | null;
+  selectedTask: Task | null;
   showCreateForm: boolean;
-  initialTab?: DatasetTaskTabType;
-  onTaskUpdate: (task: DatasetTask) => void;
-  onTaskCreate: (task: DatasetTask) => void;
+  initialTab?: TaskTabType;
+  onTaskUpdate: (task: Task) => void;
+  onTaskCreate: (task: Task) => void;
   onTaskDelete: (taskId: number) => void;
-  onExecuteTask: (task: DatasetTask) => void;
+  onExecuteTask: (task: Task) => void;
   onCancel: () => void;
-  onTabChange?: (tab: DatasetTaskTabType) => void;
+  onTabChange?: (tab: TaskTabType) => void;
 }
 
 const defaultScript = `# Use task.inputs to access input datasets 
@@ -136,7 +137,7 @@ const initialFormData = {
   rerunAutomatically: false,
 };
 
-const taskDataFromTask = (task: DatasetTask): TaskFormData => ({
+const taskDataFromTask = (task: Task): TaskFormData => ({
   name: task.name,
   description: task.description,
   script: task.script,
@@ -152,11 +153,10 @@ const TaskEditor: React.FC<TaskEditorProps> = ({
   onTaskUpdate,
   onTaskCreate,
   onTaskDelete,
-  onExecuteTask,
   onCancel,
   onTabChange,
 }) => {
-  const [activeTab, setActiveTab] = useState<DatasetTaskTabType>(initialTab || 'details');
+  const [activeTab, setActiveTab] = useState<TaskTabType>(initialTab || 'details');
   const [formData, setFormData] = useState<TaskFormData>(selectedTask ? taskDataFromTask(selectedTask) : initialFormData);
 
   const [saveStatus, setSaveStatus] = useState<'idle' | 'pending' | 'saving' | 'saved' | 'error'>('idle');
@@ -172,7 +172,7 @@ const TaskEditor: React.FC<TaskEditorProps> = ({
   }, [initialTab, activeTab]);
 
   // Handle tab changes and notify parent
-  const handleTabChange = useCallback((newTab: DatasetTaskTabType) => {
+  const handleTabChange = useCallback((newTab: TaskTabType) => {
     setActiveTab(newTab);
     if (onTabChange) {
       onTabChange(newTab);
@@ -191,7 +191,7 @@ const TaskEditor: React.FC<TaskEditorProps> = ({
 
       setSaveStatus('saving');
 
-      const result = await trpc.datasetTaskService.update.mutate({
+      const result = await trpc.taskService.update.mutate({
         id,
         name: dataToSave.name,
         description: dataToSave.description,
@@ -202,7 +202,7 @@ const TaskEditor: React.FC<TaskEditorProps> = ({
       });
 
       setSaveStatus('saved');
-      onTaskUpdate(result as DatasetTask);
+      onTaskUpdate(result as Task);
 
         // Update existing task
     } catch (error) {
@@ -239,7 +239,7 @@ const TaskEditor: React.FC<TaskEditorProps> = ({
 
       setSaveStatus('saving');
       // Create new task
-      const newTask = await trpc.datasetTaskService.create.mutate({
+      const newTask = await trpc.taskService.create.mutate({
         name: dataToSave.name,
         description: dataToSave.description,
         script: dataToSave.script,
@@ -248,7 +248,7 @@ const TaskEditor: React.FC<TaskEditorProps> = ({
         tags: dataToSave.tags || [],
       });
       // Refetch to get complete task data
-      const fullTask = await trpc.datasetTaskService.getById.query({
+      const fullTask = await trpc.taskService.getById.query({
         id: newTask.id,
       });
       
@@ -302,9 +302,9 @@ const TaskEditor: React.FC<TaskEditorProps> = ({
     setFormData(prev => ({ ...prev, tags: newTags }));
   };
 
-  const handleCreateNewVersion = async (task: DatasetTask) => {
+  const handleCreateNewVersion = async (task: Task) => {
     try {
-      const newTask = await trpc.datasetTaskService.createNewVersion.mutate({
+      const newTask = await trpc.taskService.createNewVersion.mutate({
         frozenTaskId: task.id,
         updates: {
           name: formData.name,
@@ -314,7 +314,7 @@ const TaskEditor: React.FC<TaskEditorProps> = ({
         },
       });
       // Refetch to get complete task data
-      const fullTask = await trpc.datasetTaskService.getById.query({
+      const fullTask = await trpc.taskService.getById.query({
         id: newTask.id,
       });
       if (fullTask) {
@@ -325,10 +325,10 @@ const TaskEditor: React.FC<TaskEditorProps> = ({
     }
   };
 
-  const handleDelete = async (task: DatasetTask) => {
+  const handleDelete = async (task: Task) => {
     if (window.confirm('Are you sure you want to delete this task?')) {
       try {
-        await trpc.datasetTaskService.delete.mutate({ id: task.id });
+        await trpc.taskService.delete.mutate({ id: task.id });
         onTaskDelete(task.id);
       } catch (error) {
         console.error('Failed to delete task:', error);
@@ -340,18 +340,29 @@ const TaskEditor: React.FC<TaskEditorProps> = ({
     onCancel();
   };
 
-  const handleExecute = useCallback(async (selectedTask: DatasetTask) => {
-    if (!selectedTask) return;
 
+  // Track the current runId for output subscription
+  const [currentRunId, setCurrentRunId] = useState<number | null>(null);
+
+  const handleExecute = useCallback(async (selectedTask: Task) => {
+    if (!selectedTask) return;
     managerRef.current?.forceSaveNow();
-    onExecuteTask(selectedTask);
-  }, [onExecuteTask]);
+    // Call the execute mutation and get the runId
+    try {
+      const result = await trpc.taskService.execute.mutate({ id: selectedTask.id });
+      if (result && result.runId) {
+        setCurrentRunId(result.runId);
+      }
+    } catch (err) {
+      console.error('Failed to start execution:', err);
+    }
+  }, []);
 
   const handleRefreshTask = useCallback(async () => {
     if (!selectedTask?.id) return;
     
     try {
-      const refreshedTask = await trpc.datasetTaskService.getById.query({
+      const refreshedTask = await trpc.taskService.getById.query({
         id: selectedTask.id
       });
       if (refreshedTask && onTaskUpdate) {
@@ -362,7 +373,7 @@ const TaskEditor: React.FC<TaskEditorProps> = ({
     }
   }, [selectedTask?.id, onTaskUpdate]);
 
-  const handleTaskStatusChange = useCallback(async (_taskId: number, _status: string, _executionOutput?: string[]) => {
+  const handleTaskStatusChange = useCallback(async () => {
     // When status changes, refresh the task data from the backend
     await handleRefreshTask();
   }, [handleRefreshTask]);
@@ -458,6 +469,14 @@ const TaskEditor: React.FC<TaskEditorProps> = ({
             canEdit={selectedTask?.status !== 'frozen'}
             onChange={handleScriptChange}
             onTaskStatusChange={handleTaskStatusChange}
+            runId={currentRunId}
+            onRunIdClear={() => setCurrentRunId(null)}
+          />
+        );
+      case 'runs':
+        return (
+          <TaskRuns 
+            task={selectedTask}
           />
         );
       default:

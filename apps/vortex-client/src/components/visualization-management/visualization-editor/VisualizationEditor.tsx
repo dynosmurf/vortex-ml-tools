@@ -153,7 +153,7 @@ export const VisualizationEditor: React.FC<VisualizationEditorProps> = ({
 
       setSaveStatus('saving');
 
-      const result = await trpc.visualizationService.update.mutate({
+      const result = await trpc.vizService.update.mutate({
         id,
         name: dataToSave.name,
         description: dataToSave.description,
@@ -200,7 +200,7 @@ export const VisualizationEditor: React.FC<VisualizationEditorProps> = ({
 
       setSaveStatus('saving');
       // Create new visualization
-      const newVisualization = await trpc.visualizationService.create.mutate({
+      const newVisualization = await trpc.vizService.create.mutate({
         name: dataToSave.name,
         description: dataToSave.description,
         script: dataToSave.script,
@@ -208,7 +208,7 @@ export const VisualizationEditor: React.FC<VisualizationEditorProps> = ({
         tags: dataToSave.tags || [],
       });
       // Refetch to get complete visualization data
-      const fullVisualization = await trpc.visualizationService.getById.query({
+      const fullVisualization = await trpc.vizService.getById.query({
         id: newVisualization.id,
       });
       
@@ -264,7 +264,7 @@ export const VisualizationEditor: React.FC<VisualizationEditorProps> = ({
   const handleDelete = async (visualization: Visualization) => {
     if (window.confirm('Are you sure you want to delete this visualization?')) {
       try {
-        await trpc.visualizationService.delete.mutate({ id: visualization.id });
+        await trpc.vizService.delete.mutate({ id: visualization.id });
         onVisualizationDelete(visualization.id);
       } catch (error) {
         console.error('Failed to delete visualization:', error);
@@ -289,7 +289,7 @@ export const VisualizationEditor: React.FC<VisualizationEditorProps> = ({
 
     try {
       console.log('🔄 Refreshing visualization data for ID:', selectedVisualization.id);
-      const refreshedVisualization = await trpc.visualizationService.getById.query({
+      const refreshedVisualization = await trpc.vizService.getById.query({
         id: selectedVisualization.id,
       });
       

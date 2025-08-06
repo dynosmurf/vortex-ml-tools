@@ -1,11 +1,11 @@
 import React from 'react';
-import { DatasetTask } from './task-editor/TaskEditor';
+import { Task } from './task-editor/TaskEditor';
 import { TaskCard } from './TaskCard';
 
 interface TaskListProps {
-  tasks: DatasetTask[];
+  tasks: Task[];
   selectedTaskId: number | null;
-  onTaskSelect: (task: DatasetTask) => void;
+  onTaskSelect: (task: Task) => void;
 }
 
 export const TaskList: React.FC<TaskListProps> = ({

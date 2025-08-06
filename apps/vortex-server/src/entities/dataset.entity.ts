@@ -6,8 +6,8 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 
-@Entity('raw_datasets')
-export class RawDataset {
+@Entity('datasets')
+export class Dataset {
   @PrimaryGeneratedColumn()
   id!: number;
 
@@ -17,8 +17,8 @@ export class RawDataset {
   @Column({ type: 'text' })
   description!: string;
 
-  @Column({ type: 'json', nullable: true })
-  tags!: string[] | null;
+  @Column({ type: 'json', nullable: false, default: '[]' })
+  tags!: string[];
 
   @Column({ type: 'varchar', length: 50, default: 'completed' })
   status!: 'completed' | 'error';

@@ -81,7 +81,7 @@ export const VisualizationPage: React.FC = () => {
   const loadData = async () => {
     try {
       setIsLoading(true);
-      const vizResult = await trpc.visualizationService.list.query();
+      const vizResult = await trpc.vizService.list.query();
       setVisualizations(vizResult || []);
     } catch (error) {
       console.error('Failed to load data:', error);
@@ -104,7 +104,7 @@ export const VisualizationPage: React.FC = () => {
 
   const handleExecute = async (visualization: Visualization) => {
     try {
-      await trpc.visualizationService.execute.mutate({ id: visualization.id });
+      await trpc.vizService.execute.mutate({ id: visualization.id });
       loadData(); // Refresh to show executing status
     } catch (error) {
       console.error('Failed to execute visualization:', error);
@@ -116,7 +116,7 @@ export const VisualizationPage: React.FC = () => {
       name: visualization.name,
       description: visualization.description,
       script: visualization.script,
-      inputDatasetIds: visualization.inputDatasets.map(d => d.id),
+      inputDatasetIds: visualization.inputDatasets?.map(d => d.datasetId) || [],
       tags: visualization.tags || [],
     });
     setShowCreateForm(true);

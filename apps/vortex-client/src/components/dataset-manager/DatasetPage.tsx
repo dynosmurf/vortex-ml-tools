@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { trpc } from '../../api';
 import { MainContainer } from '../common/layout/MainContainer';
 import { MainContent } from '../common/layout/MainContent';
-import { DatasetList, RawDataset } from './DatasetList';
+import { DatasetList, Dataset } from './DatasetList';
 import { DatasetPreviewTabs } from './dataset-preview/DatasetPreviewTabs';
 import { DatasetPreviewTab } from './dataset-preview/DatasetPreviewTab';
 import { DatasetSchemaTab } from './dataset-preview/DatasetSchemaTab';
@@ -11,8 +11,8 @@ import { LeftSidebarHeader } from '../common/layout/LeftSidebarHeader';
 import { LeftSidebarContent } from '../common/layout/LeftSidebarContent';
 
 export const DatasetPage: React.FC = () => {
-  const [datasets, setDatasets] = useState<RawDataset[]>([]);
-  const [selectedDataset, setSelectedDataset] = useState<RawDataset | null>(
+  const [datasets, setDatasets] = useState<Dataset[]>([]);
+  const [selectedDataset, setSelectedDataset] = useState<Dataset | null>(
     null
   );
   const [isLoading, setIsLoading] = useState(false);
@@ -29,8 +29,8 @@ export const DatasetPage: React.FC = () => {
     const loadDatasets = async () => {
       try {
         setIsLoading(true);
-        const list = await trpc.rawDatasetService.list.query();
-        setDatasets(list as RawDataset[]);
+        const list = await trpc.datasetService.list.query();
+        setDatasets(list as Dataset[]);
       } catch (error) {
         console.error('Failed to load datasets:', error);
       } finally {
@@ -41,13 +41,13 @@ export const DatasetPage: React.FC = () => {
     loadDatasets();
   }, []);
 
-  const handleDatasetSelect = async (dataset: RawDataset) => {
+  const handleDatasetSelect = async (dataset: Dataset) => {
     try {
       setIsLoading(true);
-      const fullDataset = await trpc.rawDatasetService.getById.query({
+      const fullDataset = await trpc.datasetService.getById.query({
         id: dataset.id,
       });
-      setSelectedDataset(fullDataset as RawDataset);
+      setSelectedDataset(fullDataset as Dataset);
       // Reset preview data when switching datasets
       setPreviewData(null);
       setPreviewError(null);
@@ -70,7 +70,7 @@ export const DatasetPage: React.FC = () => {
     setPreviewError(null);
 
     try {
-      const data = await trpc.rawDatasetService.getPreview.query({
+      const data = await trpc.datasetService.getPreview.query({
         id: datasetId,
         lines: 10, // Load top 10 rows as requested
       });

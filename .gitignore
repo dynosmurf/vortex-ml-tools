@@ -142,3 +142,13 @@ vortex/scripts/
 vortex/datasets/
 vortex/outputs/
 vortex/visualizations/
+
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# Vortex development directories
+test-vortex/
+vortex/
+vortex-ml.conf.json

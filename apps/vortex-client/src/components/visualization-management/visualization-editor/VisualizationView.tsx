@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { Visualization } from '../types';
-import { trpc } from '../../../api';
 
 interface VisualizationViewProps {
   visualization?: Visualization | null;
@@ -12,26 +11,31 @@ export const VisualizationView: React.FC<VisualizationViewProps> = ({ visualizat
 
   // Fetch HTML content when visualization changes
   useEffect(() => {
-    if (visualization?.id && visualization.renderedHtml && visualization.status === 'completed') {
+    if (visualization?.id && visualization.status === 'completed') {
       setIsLoading(true);
-      trpc.visualizationService.getVisualizationHtml.query({ id: visualization.id })
-        .then((result) => {
-          setHtmlContent(result.html);
-        })
-        .catch((error) => {
-          console.error('Failed to fetch visualization HTML:', error);
-          setHtmlContent(null);
-        })
-        .finally(() => {
-          setIsLoading(false);
-        });
+      // TODO: Update to use new API for getting visualization HTML
+      // trpc.vizService.getVisualizationHtml.query({ id: visualization.id })
+      //   .then((result: any) => {
+      //     setHtmlContent(result.html);
+      //   })
+      //   .catch((error: any) => {
+      //     console.error('Failed to fetch visualization HTML:', error);
+      //     setHtmlContent(null);
+      //   })
+      //   .finally(() => {
+      //     setIsLoading(false);
+      //   });
+      
+      // For now, show a placeholder
+      setHtmlContent('<p>Visualization HTML content will be available when the API is updated.</p>');
+      setIsLoading(false);
     } else {
       setHtmlContent(null);
     }
-  }, [visualization?.id, visualization?.renderedHtml, visualization?.status]);
+  }, [visualization?.id, visualization?.status]);
 
-  // If no visualization or no rendered HTML, show empty state
-  if (!visualization || !visualization.renderedHtml) {
+  // If no visualization or not completed, show empty state
+  if (!visualization || visualization.status !== 'completed') {
     return (
       <div className="flex flex-col items-center justify-center h-full min-h-96 bg-gray-50 rounded-lg border-2 border-dashed border-gray-300">
         <div className="text-center max-w-sm">

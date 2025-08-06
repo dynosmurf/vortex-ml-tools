@@ -1,24 +1,16 @@
-import { router, publicProcedure } from './trpc';
-import { messageService } from '../services/message.service';
+import { router } from './trpc';
 import { pythonCodeService } from '../services/python-code.service';
-import { rawDatasetServiceTrpc } from '../services/raw-dataset.service';
-import { datasetTaskServiceTrpc } from '../services/dataset-task.service';
-import { visualizationService } from '../services/visualization.service';
+import { datasetServiceTrpc } from '../services/dataset.publish';
+import { taskServiceTrpc } from '../services/task.publish';
+import { vizServiceTrpc } from '../services/viz.publish';
+import { runServiceTrpc } from '../services/run.publish';
 
 export const appRouter = router({
-  messageService,
   pythonCodeService,
-  rawDatasetService: rawDatasetServiceTrpc,
-  datasetTaskService: datasetTaskServiceTrpc,
-  visualizationService,
-  examples: {
-    iterable: publicProcedure.query(async function* () {
-      for (let i = 0; i < 3; i++) {
-        await new Promise(resolve => setTimeout(resolve, 500));
-        yield i;
-      }
-    }),
-  },
+  datasetService: datasetServiceTrpc,
+  taskService: taskServiceTrpc,
+  vizService: vizServiceTrpc,
+  runService: runServiceTrpc,
 });
 
 // Export the router's type signature (for client-side inference)

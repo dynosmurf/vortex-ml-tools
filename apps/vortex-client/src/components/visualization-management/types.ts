@@ -19,12 +19,11 @@ export interface Visualization {
   name: string;
   description: string;
   script: string;
-  renderedHtml: string | null;
   status: 'draft' | 'executing' | 'completed' | 'error';
   errorMessage: string | null;
   tags: string[] | null;
   version: number;
-  frozenFromVisualizationId: number | null;
+  frozenFromVizId: number | null;
   inputDatasets: InputDatasetDependency[] | null;
   createdAt: Date;
   updatedAt: Date;

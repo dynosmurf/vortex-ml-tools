@@ -371,9 +371,9 @@ export const FlowGraphPage: React.FC = () => {
       
       // Fetch data from API
       const [tasksResult, datasetsResult, visualizationsResult] = await Promise.all([
-        trpc.datasetTaskService.list.query(),
-        trpc.rawDatasetService.list.query(),
-        trpc.visualizationService.list.query()
+        trpc.taskService.list.query(),
+        trpc.datasetService.list.query(),
+        trpc.vizService.list.query()
       ]);
 
       const tasks = tasksResult || [];

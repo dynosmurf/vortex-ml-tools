@@ -1,13 +1,35 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { DatasetTask } from './task-editor/TaskEditor';
+import { Task } from './task-editor/TaskEditor';
 import { trpc } from '../../api';
 
-interface TaskRuns {
-  task: DatasetTask | null;
+interface Run {
+  id: number;
+  sourceType: 'task' | 'viz';
+  sourceId: number;
+  status: 'running' | 'completed' | 'error' | 'cancelled';
+  startTime: Date;
+  endTime: Date | null;
+  exitCode: number | null;
+  stdoutPath: string | null;
+  stderrPath: string | null;
+  scriptPath: string | null;
+  errorMessage: string | null;
+  metadata: Record<string, any> | null;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
-export const TaskRuns: React.FC<TaskRuns> = ({ task }) => {
+interface TaskRunsProps {
+  task: Task | null;
+}
+
+export const TaskRuns: React.FC<TaskRunsProps> = ({ task }) => {
   const outputRef = useRef<HTMLDivElement>(null);
+  const [runs, setRuns] = useState<Run[]>([]);
+  const [selectedRun, setSelectedRun] = useState<Run | null>(null);
+  const [runOutput, setRunOutput] = useState<string[]>([]);
+  const [loadingRuns, setLoadingRuns] = useState(false);
+  const [loadingOutput, setLoadingOutput] = useState(false);
   const [previewDataset, setPreviewDataset] = useState<{ id: number; name: string } | null>(null);
   const [previewData, setPreviewData] = useState<{
     data?: Array<Record<string, unknown>>;
@@ -19,6 +41,62 @@ export const TaskRuns: React.FC<TaskRuns> = ({ task }) => {
   const [isLoadingPreview, setIsLoadingPreview] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
 
+  // Load runs when task changes
+  useEffect(() => {
+    if (task) {
+      setLoadingRuns(true);
+      trpc.runService.getRunsForSource.query({
+        sourceType: 'task',
+        sourceId: task.id,
+      })
+        .then((fetchedRuns) => {
+          setRuns(fetchedRuns);
+          // Auto-select the latest run if available
+          if (fetchedRuns.length > 0) {
+            setSelectedRun(fetchedRuns[0]);
+          } else {
+            setSelectedRun(null);
+            setRunOutput([]);
+          }
+        })
+        .catch((error) => {
+          console.error('Failed to load runs:', error);
+          setRuns([]);
+          setSelectedRun(null);
+          setRunOutput([]);
+        })
+        .finally(() => {
+          setLoadingRuns(false);
+        });
+    } else {
+      setRuns([]);
+      setSelectedRun(null);
+      setRunOutput([]);
+    }
+  }, [task?.id]);
+
+  // Load output when selected run changes
+  useEffect(() => {
+    if (selectedRun) {
+      setLoadingOutput(true);
+      trpc.runService.getRunOutput.query({
+        runId: selectedRun.id,
+      })
+        .then((output) => {
+          setRunOutput(output.combined || []);
+        })
+        .catch((error) => {
+          console.error('Failed to load run output:', error);
+          setRunOutput(['Failed to load output: ' + error.message]);
+        })
+        .finally(() => {
+          setLoadingOutput(false);
+        });
+    } else {
+      setRunOutput([]);
+    }
+  }, [selectedRun?.id]);
+
   const openDatasetPreview = async (dataset: { id: number; name: string }) => {
     setPreviewDataset(dataset);
     setIsLoadingPreview(true);
@@ -26,7 +104,7 @@ export const TaskRuns: React.FC<TaskRuns> = ({ task }) => {
     setPreviewData(null);
 
     try {
-      const data = await trpc.rawDatasetService.getPreview.query({
+      const data = await trpc.datasetService.getPreview.query({
         id: dataset.id,
         lines: 20
       });
@@ -47,17 +125,17 @@ export const TaskRuns: React.FC<TaskRuns> = ({ task }) => {
 
   // Auto-scroll to bottom when output updates
   useEffect(() => {
-    if (outputRef.current && task?.executionOutput && task.executionOutput.length > 0) {
+    if (outputRef.current && runOutput.length > 0) {
       outputRef.current.scrollTop = outputRef.current.scrollHeight;
     }
-  }, [task?.executionOutput]);
+  }, [runOutput]);
 
   if (!task) {
     return (
       <div className="flex items-center justify-center h-full">
         <div className="text-center">
           <div className="text-gray-500">
-            Select a task to view its execution output
+            Select a task to view its execution history
           </div>
         </div>
       </div>
@@ -66,11 +144,10 @@ export const TaskRuns: React.FC<TaskRuns> = ({ task }) => {
 
   const getStatusColor = (status: string) => {
     switch (status) {
-      case 'draft': return 'bg-gray-100 text-gray-800';
-      case 'executing': return 'bg-blue-100 text-blue-800';
+      case 'running': return 'bg-blue-100 text-blue-800';
       case 'completed': return 'bg-green-100 text-green-800';
-      case 'frozen': return 'bg-purple-100 text-purple-800';
       case 'error': return 'bg-red-100 text-red-800';
+      case 'cancelled': return 'bg-gray-100 text-gray-800';
       default: return 'bg-gray-100 text-gray-800';
     }
   };
@@ -99,138 +176,228 @@ export const TaskRuns: React.FC<TaskRuns> = ({ task }) => {
     });
   };
 
+  const formatDuration = (startTime: Date, endTime: Date | null): string => {
+    if (!endTime) return 'Running...';
+    const duration = new Date(endTime).getTime() - new Date(startTime).getTime();
+    const seconds = Math.floor(duration / 1000);
+    if (seconds < 60) return `${seconds}s`;
+    const minutes = Math.floor(seconds / 60);
+    const remainingSeconds = seconds % 60;
+    return `${minutes}m ${remainingSeconds}s`;
+  };
+
   return (
     <div className="flex-1 overflow-hidden">
-      <div className="h-full flex flex-col">
-        {/* Header */}
-        <div className="p-4 border-b border-gray-200 bg-gray-50">
-          <div className="flex items-center justify-between">
-            <h3 className="text-lg font-medium text-gray-900">Execution Console</h3>
-            <div className="flex items-center space-x-3">
-              <span className={`inline-flex px-2 py-1 text-xs font-medium rounded-full ${getStatusColor(task.status)}`}>
-                {task.status === 'executing' && (
-                  <svg className="animate-spin -ml-1 mr-2 h-3 w-3 text-current" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                  </svg>
-                )}
-                {task.status.charAt(0).toUpperCase() + task.status.slice(1)}
-              </span>
-              <span className="text-sm text-gray-500">
-                Version {task.version}
-              </span>
-            </div>
+      <div className="h-full flex">
+        {/* Runs History - Left Panel */}
+        <div className="w-1/3 border-r border-gray-200 flex flex-col">
+          {/* Header */}
+          <div className="p-4 border-b border-gray-200 bg-gray-50">
+            <h3 className="text-lg font-medium text-gray-900">Execution History</h3>
+            <p className="text-sm text-gray-600 mt-1">
+              {task.name} - Version {task.version}
+            </p>
           </div>
-          <div className="mt-2 text-sm text-gray-600">
-            Last updated: {new Date(task.updatedAt).toLocaleString()}
+
+          {/* Runs List */}
+          <div className="flex-1 overflow-auto">
+            {loadingRuns ? (
+              <div className="flex items-center justify-center py-8">
+                <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>
+                <span className="ml-2 text-gray-600">Loading runs...</span>
+              </div>
+            ) : runs.length > 0 ? (
+              <div className="space-y-1 p-2">
+                {runs.map((run) => (
+                  <div
+                    key={run.id}
+                    onClick={() => setSelectedRun(run)}
+                    className={`p-3 rounded-lg cursor-pointer transition-colors ${
+                      selectedRun?.id === run.id
+                        ? 'bg-blue-50 border border-blue-200'
+                        : 'bg-white border border-gray-200 hover:bg-gray-50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-sm font-medium text-gray-900">
+                        Run #{run.id}
+                      </span>
+                      <span className={`inline-flex px-2 py-1 text-xs font-medium rounded-full ${getStatusColor(run.status)}`}>
+                        {run.status === 'running' && (
+                          <svg className="animate-spin -ml-1 mr-1 h-3 w-3 text-current" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                          </svg>
+                        )}
+                        {run.status.charAt(0).toUpperCase() + run.status.slice(1)}
+                      </span>
+                    </div>
+                    <div className="text-xs text-gray-500 space-y-1">
+                      <div>Started: {new Date(run.startTime).toLocaleString()}</div>
+                      <div>Duration: {formatDuration(run.startTime, run.endTime)}</div>
+                      {run.exitCode !== null && (
+                        <div>Exit Code: {run.exitCode}</div>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="flex items-center justify-center py-8">
+                <div className="text-center">
+                  <div className="text-gray-500 text-2xl mb-2">📋</div>
+                  <p className="text-gray-500 text-sm">
+                    No execution history yet
+                  </p>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Console Output */}
-        <div className="flex-1 overflow-hidden">
-          {(task.executionOutput && task.executionOutput.length > 0) || task.error ? (
-            <div 
-              ref={outputRef}
-              className="h-full overflow-auto bg-gray-900 text-green-400 font-mono text-sm p-4"
-              style={{ 
-                fontFamily: 'Menlo, Monaco, "Courier New", monospace',
-                backgroundColor: '#1a1a1a',
-                color: '#00ff00'
-              }}
-            >
-              {task.executionOutput && task.executionOutput.length > 0 && (
+        {/* Output Display - Right Panel */}
+        <div className="flex-1 flex flex-col">
+          {/* Header */}
+          <div className="p-4 border-b border-gray-200 bg-gray-50">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-medium text-gray-900">
+                {selectedRun ? `Run #${selectedRun.id} Output` : 'Select a Run'}
+              </h3>
+              {selectedRun && (
+                <span className={`inline-flex px-2 py-1 text-xs font-medium rounded-full ${getStatusColor(selectedRun.status)}`}>
+                  {selectedRun.status.charAt(0).toUpperCase() + selectedRun.status.slice(1)}
+                </span>
+              )}
+            </div>
+            {selectedRun && (
+              <div className="mt-2 text-sm text-gray-600">
+                Started: {new Date(selectedRun.startTime).toLocaleString()} • 
+                Duration: {formatDuration(selectedRun.startTime, selectedRun.endTime)}
+              </div>
+            )}
+          </div>
+
+          {/* Output Content */}
+          <div className="flex-1 overflow-hidden">
+            {!selectedRun ? (
+              <div className="flex items-center justify-center h-full bg-gray-900">
+                <div className="text-center">
+                  <div className="text-gray-500 text-4xl mb-4">🖥️</div>
+                  <h3 className="text-lg font-medium text-gray-400 mb-2">Select a run</h3>
+                  <p className="text-gray-500">
+                    Choose a run from the history to view its output
+                  </p>
+                </div>
+              </div>
+            ) : loadingOutput ? (
+              <div className="flex items-center justify-center h-full bg-gray-900">
+                <div className="text-center">
+                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-cyan-400 mx-auto mb-4"></div>
+                  <h3 className="text-lg font-medium text-gray-400 mb-2">Loading output...</h3>
+                  <p className="text-gray-500">
+                    Fetching execution logs for Run #{selectedRun.id}
+                  </p>
+                </div>
+              </div>
+            ) : runOutput.length > 0 ? (
+              <div 
+                ref={outputRef}
+                className="h-full overflow-auto bg-gray-900 text-green-400 font-mono text-sm p-4"
+                style={{ 
+                  fontFamily: 'Menlo, Monaco, "Courier New", monospace',
+                  backgroundColor: '#1a1a1a',
+                  color: '#00ff00'
+                }}
+              >
                 <div className="space-y-1">
                   <div className="text-cyan-400 font-bold">
-                    $ Executing Task: {task.name}
+                    $ Run #{selectedRun.id} - {task.name}
                   </div>
                   <div className="text-gray-400">
                     =====================================
                   </div>
-                  {task.executionOutput.map((line, index) => (
+                  {runOutput.map((line, index) => (
                     <div key={index}>
                       {formatOutput(line)}
                     </div>
                   ))}
                 </div>
-              )}
-              
-              {task.error && (
-                <div className="mt-4 border-t border-red-600 pt-4">
-                  <div className="text-red-400 font-bold mb-2">
-                    ❌ Execution Error:
+                
+                {selectedRun.status === 'running' && (
+                  <div className="mt-2 text-cyan-400 flex items-center">
+                    <div className="animate-pulse">⚡ Executing...</div>
+                    <div className="ml-2 animate-bounce">|</div>
                   </div>
-                  <div className="text-red-300 whitespace-pre-wrap">
-                    {task.error}
+                )}
+                
+                {selectedRun.status === 'completed' && (
+                  <div className="mt-4 text-green-400 font-bold">
+                    ✅ Run completed successfully
                   </div>
+                )}
+                
+                {selectedRun.status === 'error' && selectedRun.errorMessage && (
+                  <div className="mt-4 border-t border-red-600 pt-4">
+                    <div className="text-red-400 font-bold mb-2">
+                      ❌ Execution Error:
+                    </div>
+                    <div className="text-red-300 whitespace-pre-wrap">
+                      {selectedRun.errorMessage}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="flex items-center justify-center h-full bg-gray-900">
+                <div className="text-center">
+                  <div className="text-gray-500 text-4xl mb-4">📝</div>
+                  <h3 className="text-lg font-medium text-gray-400 mb-2">No output available</h3>
+                  <p className="text-gray-500">
+                    This run did not produce any output
+                  </p>
                 </div>
-              )}
-              
-              {task.status === 'executing' && (
-                <div className="mt-2 text-cyan-400 flex items-center">
-                  <div className="animate-pulse">⚡ Executing...</div>
-                  <div className="ml-2 animate-bounce">|</div>
-                </div>
-              )}
-              
-              {task.status === 'frozen' && task.executionOutput && task.executionOutput.length > 0 && (
-                <div className="mt-4 text-green-400 font-bold">
-                  ✅ Task completed successfully
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="flex items-center justify-center h-full bg-gray-900">
-              <div className="text-center">
-                <div className="text-gray-500 text-4xl mb-4">🖥️</div>
-                <h3 className="text-lg font-medium text-gray-400 mb-2">No output yet</h3>
-                <p className="text-gray-500">
-                  {task.status === 'draft' 
-                    ? 'Click "Execute" to run this task and see real-time output here'
-                    : 'No execution output available'
-                  }
-                </p>
+              </div>
+            )}
+          </div>
+
+          {/* Generated Datasets */}
+          {task.generatedDatasets && task.generatedDatasets.length > 0 && (
+            <div className="border-t border-gray-200 bg-green-50 p-4">
+              <h4 className="text-sm font-medium text-green-800 mb-2">
+                📊 Generated Datasets ({task.generatedDatasets.length})
+              </h4>
+              <div className="space-y-2">
+                {task.generatedDatasets.map((dataset) => (
+                  <div key={dataset.id} className="flex items-center justify-between bg-white rounded px-3 py-2 border border-green-200">
+                    <div className="flex items-center space-x-2">
+                      <span className="text-sm font-medium text-gray-900">{dataset.name}</span>
+                      <span className={`inline-flex px-2 py-1 text-xs font-medium rounded-full ${
+                        dataset.status === 'completed' 
+                          ? 'bg-green-100 text-green-800' 
+                          : 'bg-red-100 text-red-800'
+                      }`}>
+                        {dataset.status}
+                      </span>
+                    </div>
+                    <div className="flex items-center space-x-3">
+                      {dataset.status === 'completed' && (
+                        <button
+                          onClick={() => openDatasetPreview(dataset)}
+                          className="text-xs text-blue-600 hover:text-blue-800 font-medium"
+                        >
+                          Preview
+                        </button>
+                      )}
+                      <div className="text-xs text-gray-500">
+                        {new Date(dataset.createdAt).toLocaleString()}
+                      </div>
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
           )}
         </div>
-
-        {/* Generated Datasets */}
-        {task.generatedDatasets && task.generatedDatasets.length > 0 && (
-          <div className="border-t border-gray-200 bg-green-50 p-4">
-            <h4 className="text-sm font-medium text-green-800 mb-2">
-              📊 Generated Datasets ({task.generatedDatasets.length})
-            </h4>
-            <div className="space-y-2">
-              {task.generatedDatasets.map((dataset) => (
-                <div key={dataset.id} className="flex items-center justify-between bg-white rounded px-3 py-2 border border-green-200">
-                  <div className="flex items-center space-x-2">
-                    <span className="text-sm font-medium text-gray-900">{dataset.name}</span>
-                    <span className={`inline-flex px-2 py-1 text-xs font-medium rounded-full ${
-                      dataset.status === 'completed' 
-                        ? 'bg-green-100 text-green-800' 
-                        : 'bg-red-100 text-red-800'
-                    }`}>
-                      {dataset.status}
-                    </span>
-                  </div>
-                  <div className="flex items-center space-x-3">
-                    {dataset.status === 'completed' && (
-                      <button
-                        onClick={() => openDatasetPreview(dataset)}
-                        className="text-xs text-blue-600 hover:text-blue-800 font-medium"
-                      >
-                        Preview
-                      </button>
-                    )}
-                    <div className="text-xs text-gray-500">
-                      {new Date(dataset.createdAt).toLocaleString()}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
       </div>
 
       {/* Dataset Preview Modal */}

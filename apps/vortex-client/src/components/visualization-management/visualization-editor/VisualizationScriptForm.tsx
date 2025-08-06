@@ -58,8 +58,8 @@ export const VisualizationScriptForm: React.FC<VisualizationScriptFormProps> = (
     let subscription: { unsubscribe: () => void } | null = null;
     
     try {
-      subscription = trpc.visualizationService.onExecutionUpdate.subscribe(
-        { visualizationId: visualization.id },
+      subscription = trpc.vizService.onExecutionUpdate.subscribe(
+        { vizId: visualization.id },
         {
           onData: (data) => {
             console.log('📡 Received execution update:', data);
@@ -148,29 +148,30 @@ export const VisualizationScriptForm: React.FC<VisualizationScriptFormProps> = (
 
     console.log('📦 Loading persisted execution output for visualization:', visualization.id);
     
-    trpc.visualizationService.getExecutionOutput.query({ id: visualization.id })
-      .then((result) => {
-        console.log('📥 Loaded execution output:', result);
-        
-        // Set persisted output if available
-        if (result.output && result.output.length > 0) {
-          setRealtimeOutput(result.output);
-        } else {
-          setRealtimeOutput([]);
-        }
-        
-        // Set status and error from database
-        setRealtimeStatus(result.status === 'draft' ? null : result.status);
-        setRealtimeError(result.errorMessage);
-        
-        // If execution is in progress, set the execution ID to the start time
-        if (result.status === 'executing' && result.lastExecutionStartedAt) {
-          setCurrentExecutionId(result.lastExecutionStartedAt.toISOString());
-        }
-      })
-      .catch((error) => {
-        console.error('❌ Failed to load execution output:', error);
-      });
+    // TODO: Update to use run service for execution output
+    // trpc.vizService.getExecutionOutput.query({ id: visualization.id })
+    //   .then((result: any) => {
+    //     console.log('📥 Loaded execution output:', result);
+    //     
+    //     // Set persisted output if available
+    //     if (result.output && result.output.length > 0) {
+    //       setRealtimeOutput(result.output);
+    //     } else {
+    //       setRealtimeOutput([]);
+    //     }
+    //     
+    //     // Set status and error from database
+    //     setRealtimeStatus(result.status === 'draft' ? null : result.status);
+    //     setRealtimeError(result.errorMessage);
+    //     
+    //     // If execution is in progress, set the execution ID to the start time
+    //     if (result.status === 'executing' && result.lastExecutionStartedAt) {
+    //       setCurrentExecutionId(result.lastExecutionStartedAt.toISOString());
+    //     }
+    //   })
+    //   .catch((error: any) => {
+    //     console.error('❌ Failed to load execution output:', error);
+    //   });
   }, [visualization?.id]);
 
   // Auto-scroll to bottom when output updates

@@ -13,13 +13,13 @@ export const VisualizationEditorTabs: React.FC<DatasetVisualizationTabsProps> = 
   visualization,
 }) => {
   const hasInputDatasets = visualization?.inputDatasets && visualization.inputDatasets.length > 0;
-  const hasRenderedHtml = visualization?.renderedHtml && visualization.status === 'completed';
+  const hasCompletedViz = visualization?.status === 'completed';
   
   const tabs: { id: VisualizationEditorTabType; label: string; showWarning?: boolean }[] = [
     { id: 'details', label: 'Details' },
     { id: 'inputs', label: 'Inputs', showWarning: !hasInputDatasets },
     { id: 'script', label: 'Python Script' },
-    { id: 'view', label: 'Visualization', showWarning: !hasRenderedHtml },
+    { id: 'view', label: 'Visualization', showWarning: !hasCompletedViz },
   ];
 
   return (

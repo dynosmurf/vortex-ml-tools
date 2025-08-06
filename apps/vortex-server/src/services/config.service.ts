@@ -137,7 +137,7 @@ class ConfigurationService {
   /**
    * Get the visualizations directory (absolute path)
    */
-  getVisualizationsDirectory(): string {
+  getVizsDirectory(): string {
     return path.join(this.getVortexOutputDirectory(), 'visualizations');
   }
 
@@ -178,7 +178,7 @@ class ConfigurationService {
     const directories = [
       this.getVortexOutputDirectory(),
       this.getScriptsDirectory(),
-      this.getVisualizationsDirectory(),
+      this.getVizsDirectory(),
       this.getTasksDirectory(),
       this.getDatasetsDirectory(),
       this.getLogsDirectory(),

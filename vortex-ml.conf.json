@@ -1,0 +1,36 @@
+{
+  "project": {
+    "name": "Vortex ML Dev",
+    "description": "Development environment for Vortex ML",
+    "version": "1.0.0"
+  },
+  "python": {
+    "executable": "python3",
+    "version": "3.9",
+    "requirements": "requirements.txt"
+  },
+  "environment": {
+    "type": "local",
+    "path": "/home/runner/work/vortex-ml/vortex-ml",
+    "activate": ""
+  },
+  "execution": {
+    "timeout": 30000,
+    "maxMemory": "1GB",
+    "workingDirectory": "/home/runner/work/vortex-ml/vortex-ml/dev-workspace"
+  },
+  "vortex": {
+    "outputDirectory": "./vortex"
+  },
+  "datasets": {
+    "maxFileSize": "100MB",
+    "allowedFormats": [
+      "csv",
+      "json",
+      "parquet"
+    ],
+    "retentionDays": 30,
+    "autoCleanup": false
+  },
+  "packages": {}
+}

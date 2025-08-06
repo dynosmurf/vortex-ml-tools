@@ -8,21 +8,21 @@ import { MainContainer } from '../common/layout/MainContainer';
 import { MainContent } from '../common/layout/MainContent'
 
 import { TaskList } from './TaskList';
-import TaskEditor, { DatasetTask } from './task-editor/TaskEditor';
+import TaskEditor, { Task } from './task-editor/TaskEditor';
 import { TaskEditorTabType } from './types';
 
 export const TaskPage: React.FC = () => {
   const { taskId, tab } = useParams<{ taskId: string; tab: TaskEditorTabType }>();
   const navigate = useNavigate();
   
-  const [tasks, setTasks] = useState<DatasetTask[]>([]);
-  const [selectedTask, setSelectedTask] = useState<DatasetTask | null>(null);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [showCreateForm, setShowCreateForm] = useState(false);
 
   // Load tasks
   const loadTasks = useCallback(async () => {
     try {
-      const taskList = await trpc.datasetTaskService.list.query();
+      const taskList = await trpc.taskService.list.query();
       setTasks(taskList);
     } catch (error) {
       console.error('Failed to load tasks:', error);
@@ -44,9 +44,9 @@ export const TaskPage: React.FC = () => {
     }
   }, [taskId, tasks]);
 
-  const handleTaskSelect = useCallback((task: DatasetTask) => {
+  const handleTaskSelect = useCallback((task: Task) => {
     // Navigate to the task with the current or default tab
-    const currentTab = tab && ['details', 'inputs', 'script'].includes(tab) ? tab : 'details';
+    const currentTab = tab && ['details', 'inputs', 'script', 'runs'].includes(tab) ? tab : 'details';
     navigate(`/tasks/${task.id}/${currentTab}`);
   }, [navigate, tab]);
 
@@ -56,7 +56,7 @@ export const TaskPage: React.FC = () => {
     setShowCreateForm(true);
   };
 
-  const handleExecute = async (task: DatasetTask) => {
+  const handleExecute = async (task: Task) => {
     try {
       // Clear previous output and error before executing
       if (selectedTask && selectedTask.id === task.id) {
@@ -68,7 +68,7 @@ export const TaskPage: React.FC = () => {
         });
       }
       
-      await trpc.datasetTaskService.execute.mutate({ id: task.id });
+      await trpc.taskService.execute.mutate({ id: task.id });
       
       console.log('🚀 Execution started successfully');
       
@@ -99,12 +99,12 @@ export const TaskPage: React.FC = () => {
     }
   };
 
-  const handleTaskUpdate = (updatedTask: DatasetTask) => {
+  const handleTaskUpdate = (updatedTask: Task) => {
     setTasks(prev => prev.map(t => t.id === updatedTask.id ? updatedTask : t));
     setSelectedTask(updatedTask);
   };
 
-  const handleTaskCreate = (newTask: DatasetTask) => {
+  const handleTaskCreate = (newTask: Task) => {
     setTasks(prev => [...prev, newTask]);
     setSelectedTask(newTask);
     setShowCreateForm(false);

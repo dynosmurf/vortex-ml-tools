@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { InputDatasetDependency, InputColumnSpec } from '../UnifiedDatasetTaskManager';
+import { InputDatasetDependency, InputColumnSpec } from '../task-management/task-editor/TaskEditor';
 import { DatasetSelectionCard, SelectedDatasetCard } from '../shared/DatasetCard';
 import { trpc } from '../../api';
 
-interface RawDatasetOption {
+interface DatasetOption {
   id: number;
   name: string;
   description: string;
@@ -32,7 +32,7 @@ export const InputsTab: React.FC<InputsTabProps> = ({
   onInputDatasetsChange,
   currentTaskId,
 }) => {
-  const [availableDatasets, setAvailableDatasets] = useState<RawDatasetOption[]>([]);
+  const [availableDatasets, setAvailableDatasets] = useState<DatasetOption[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [showAddPanel, setShowAddPanel] = useState(false);
   const [selectedDatasetForAdd, setSelectedDatasetForAdd] = useState<string>('');
@@ -43,7 +43,7 @@ export const InputsTab: React.FC<InputsTabProps> = ({
     const loadAvailableDatasets = async () => {
       try {
         setIsLoading(true);
-        const datasets = await trpc.rawDatasetService.list.query();
+        const datasets = await trpc.datasetService.list.query();
         
         // Filter out datasets created by the current task to prevent recursive dependencies
         const filteredDatasets = datasets.filter(d => {
@@ -97,7 +97,7 @@ export const InputsTab: React.FC<InputsTabProps> = ({
     const datasetsByName = getDatasetsByName();
     const datasetVersions = datasetsByName[datasetName] || [];
     
-    let selectedDataset: RawDatasetOption;
+    let selectedDataset: DatasetOption;
     if (selectedVersionForAdd === 'latest') {
       selectedDataset = datasetVersions[0]; // Latest version
     } else {
@@ -117,9 +117,9 @@ export const InputsTab: React.FC<InputsTabProps> = ({
   };
 
   // Get dataset options formatted as "task.version - dataset.version"
-  const getDatasetOptions = (): { value: string; label: string; dataset: RawDatasetOption }[] => {
+  const getDatasetOptions = (): { value: string; label: string; dataset: DatasetOption }[] => {
     const datasetsByName = getDatasetsByName();
-    const options: { value: string; label: string; dataset: RawDatasetOption }[] = [];
+    const options: { value: string; label: string; dataset: DatasetOption }[] = [];
     
     Object.entries(datasetsByName).forEach(([datasetName, versions]) => {
       const latestVersion = versions[0];
@@ -198,7 +198,7 @@ export const InputsTab: React.FC<InputsTabProps> = ({
   ) => {
     const updated = inputDatasets.map((input, i) => {
       if (i === inputIndex && input.requiredColumns) {
-        const updatedColumns = input.requiredColumns.map((col, j) =>
+        const updatedColumns = input.requiredColumns.map((col: InputColumnSpec, j: number) =>
           j === columnIndex ? { ...col, ...updates } : col
         );
         return { ...input, requiredColumns: updatedColumns };
@@ -212,7 +212,7 @@ export const InputsTab: React.FC<InputsTabProps> = ({
   const removeRequiredColumn = (inputIndex: number, columnIndex: number) => {
     const updated = inputDatasets.map((input, i) => {
       if (i === inputIndex && input.requiredColumns) {
-        const updatedColumns = input.requiredColumns.filter((_, j) => j !== columnIndex);
+        const updatedColumns = input.requiredColumns.filter((_: InputColumnSpec, j: number) => j !== columnIndex);
         return { ...input, requiredColumns: updatedColumns };
       }
       return input;
@@ -222,8 +222,8 @@ export const InputsTab: React.FC<InputsTabProps> = ({
   };
 
   // Group datasets by name to show available versions
-  const getDatasetsByName = (): Record<string, RawDatasetOption[]> => {
-    const grouped: Record<string, RawDatasetOption[]> = {};
+  const getDatasetsByName = (): Record<string, DatasetOption[]> => {
+    const grouped: Record<string, DatasetOption[]> = {};
     availableDatasets.forEach(dataset => {
       if (!grouped[dataset.name]) {
         grouped[dataset.name] = [];
@@ -239,11 +239,11 @@ export const InputsTab: React.FC<InputsTabProps> = ({
     return grouped;
   };
 
-  const getDatasetById = (id: number): RawDatasetOption | undefined => {
+  const getDatasetById = (id: number): DatasetOption | undefined => {
     return availableDatasets.find(d => d.id === id);
   };
 
-  const getDatasetVersions = (datasetName: string): RawDatasetOption[] => {
+  const getDatasetVersions = (datasetName: string): DatasetOption[] => {
     return availableDatasets
       .filter(d => d.name === datasetName)
       .sort((a, b) => b.version - a.version);

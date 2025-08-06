@@ -1,8 +1,8 @@
 import React from 'react';
-import { DatasetTask } from './TaskEditor';
+import { Task } from './TaskEditor';
 
 interface TaskEditorActionsProps {
-  task: DatasetTask | null;
+  task: Task | null;
   showCreateForm: boolean;
   canEdit: boolean;
   onCreate: () => void;

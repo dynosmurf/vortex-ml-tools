@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { DatasetTask } from './TaskEditor';
+import React, { useEffect, useRef, useState } from 'react';
+import { Task } from './TaskEditor';
 import { PythonEditor } from '../../common/code-editor/PythonEditor';
 import { Panel } from '../../common/layout/Panel';
 import { PanelHeader } from '../../common/layout/PanelHeader'
@@ -9,10 +9,12 @@ import { trpc } from '../../../api';
 
 interface TaskScriptFormProps {
   script: string;
-  task: DatasetTask | null;
+  task: Task | null;
   canEdit: boolean;
   onChange: (script: string) => void;
   onTaskStatusChange?: (taskId: number, status: 'draft' | 'executing' | 'completed' | 'error' | 'frozen', executionOutput?: string[]) => void;
+  runId?: number | null;
+  onRunIdClear?: () => void;
 }
 
 export const TaskScriptForm: React.FC<TaskScriptFormProps> = ({
@@ -21,6 +23,8 @@ export const TaskScriptForm: React.FC<TaskScriptFormProps> = ({
   canEdit,
   onChange,
   onTaskStatusChange,
+  runId,
+  onRunIdClear,
 }) => {
   const outputRef = useRef<HTMLDivElement>(null);
   const statusChangeRef = useRef(onTaskStatusChange);
@@ -32,100 +36,114 @@ export const TaskScriptForm: React.FC<TaskScriptFormProps> = ({
   const [realtimeOutput, setRealtimeOutput] = useState<string[]>(task?.executionOutput || []);
   const [realtimeStatus, setRealtimeStatus] = useState<string | null>(task?.status || null);
   const [realtimeError, setRealtimeError] = useState<string | null>(task?.error || null);
-  const [currentExecutionId, setCurrentExecutionId] = useState<string>('');
+  const [loadingHistoricalOutput, setLoadingHistoricalOutput] = useState(false);
 
-  // Initialize real-time state from task data
+  // Load latest run output when task changes
   useEffect(() => {
-    if (task) {
+    if (task && !runId) {
+      // Only load historical output if we're not currently executing
+      setLoadingHistoricalOutput(true);
+      
+      // Load the latest run for this task
+      trpc.runService.getLatestRun.query({
+        sourceType: 'task',
+        sourceId: task.id,
+      })
+        .then(async (latestRun) => {
+          if (latestRun && latestRun.status !== 'running') {
+            // Load the output for the latest completed run
+            const output = await trpc.runService.getRunOutput.query({
+              runId: latestRun.id,
+            });
+            
+            setRealtimeOutput(output.combined || []);
+            setRealtimeStatus(latestRun.status);
+            setRealtimeError(latestRun.errorMessage);
+          } else {
+            // No previous runs or latest run is still running
+            setRealtimeOutput(task.executionOutput || []);
+            setRealtimeStatus(task.status);
+            setRealtimeError(task.error);
+          }
+        })
+        .catch((error) => {
+          console.warn('Failed to load latest run output:', error);
+          // Fallback to task execution output
+          setRealtimeOutput(task.executionOutput || []);
+          setRealtimeStatus(task.status);
+          setRealtimeError(task.error);
+        })
+        .finally(() => {
+          setLoadingHistoricalOutput(false);
+        });
+    }
+  }, [task?.id, runId]); // Reset when task ID changes or runId changes
+
+  // Initialize real-time state from task data (fallback)
+  useEffect(() => {
+    if (task && !loadingHistoricalOutput && !runId) {
       setRealtimeOutput(task.executionOutput || []);
       setRealtimeStatus(task.status);
       setRealtimeError(task.error);
     }
-  }, [task?.id]); // Only reset when task ID changes
+  }, [task?.id, loadingHistoricalOutput, runId]); // Only reset when task ID changes
 
-  // Subscription for real-time execution updates
+
+  // Subscribe to run output if runId is present
   useEffect(() => {
-    if (!task?.id) {
-      return;
-    }
+    if (!runId) return;
+    let unsub: (() => void) | null = null;
+    setRealtimeOutput([]);
+    setRealtimeError(null);
+    setRealtimeStatus('executing');
 
-    console.log('🔔 Starting subscription for task:', task.id, 'status:', task?.status);
-
-    // Try to subscribe with error handling
-    let subscription: { unsubscribe: () => void } | null = null;
-    
     try {
-      subscription = trpc.datasetTaskService.onExecutionUpdate.subscribe(
-        { taskId: task.id },
+      const subscription = trpc.taskService.onRunOutput.subscribe(
+        { runId },
         {
           onData: (data) => {
-            console.log('📡 Received execution update:', data);
-            
-            // Clear output when we receive the first status update of a new execution
-            if (data.type === 'status' && data.data.status === 'executing') {
-              const executionId = data.timestamp.toISOString();
-              if (currentExecutionId !== executionId) {
-                console.log('🧹 Clearing console output for new execution:', executionId);
-                setRealtimeOutput([]);
-                setRealtimeError(null);
-                setCurrentExecutionId(executionId);
-              }
-            }
-            
+            // Handle output events
             switch (data.type) {
               case 'status':
-                console.log('📊 Status update:', data.data.status);
                 setRealtimeStatus(data.data.status || null);
-                if (data.data.status && statusChangeRef.current) {
+                if (data.data.status && statusChangeRef.current && task) {
                   statusChangeRef.current(task.id, data.data.status);
                 }
                 break;
-                
               case 'output':
                 if (data.data.output) {
-                  console.log('📄 Output update:', data.data.output);
                   setRealtimeOutput(prev => [...prev, data.data.output!]);
                 }
                 break;
-                
               case 'error':
-                console.log('❌ Error update:', data.data.error);
                 setRealtimeError(data.data.error || null);
                 setRealtimeStatus('error');
-                if (statusChangeRef.current) {
+                if (statusChangeRef.current && task) {
                   statusChangeRef.current(task.id, 'error');
                 }
                 break;
-                
               case 'completed':
-                console.log('✅ Completion update');
                 setRealtimeStatus('completed');
-                setRealtimeOutput(prev => {
-                  const newOutput = [...prev, '✅ Task completed successfully'];
-                  if (statusChangeRef.current) {
-                    statusChangeRef.current(task.id, 'completed', newOutput);
-                  }
-                  return newOutput;
-                });
+                // Optionally clear runId after completion
+                if (onRunIdClear) onRunIdClear();
                 break;
             }
           },
           onError: (error) => {
-            console.error('❌ Subscription error:', error);
+            setRealtimeError('Subscription error: ' + (error?.message || error));
+            setRealtimeStatus('error');
           },
         }
       );
-    } catch (error) {
-      console.error('❌ Failed to create subscription:', error);
+      unsub = () => subscription.unsubscribe();
+    } catch (err) {
+      setRealtimeError('Failed to subscribe to run output');
+      setRealtimeStatus('error');
     }
-
     return () => {
-      if (subscription) {
-        console.log('🔕 Unsubscribing from task:', task.id);
-        subscription.unsubscribe();
-      }
+      if (unsub) unsub();
     };
-  }, [task?.id, onTaskStatusChange]); // Only reset when task ID changes
+  }, [runId]);
 
   // Auto-scroll to bottom when output updates
   useEffect(() => {
@@ -186,31 +204,6 @@ export const TaskScriptForm: React.FC<TaskScriptFormProps> = ({
             value={script}
             onChange={onChange}
             disabled={!canEdit}
-            placeholder={`# Example script using the Task API:
-import pandas as pd
-
-# Access input datasets
-for input_dataset in task.inputs:
-    print(f"Input: {input_dataset.name} - Shape: {input_dataset.data.shape}")
-
-# Create your dataset
-df = pd.DataFrame({
-    'column1': [1, 2, 3],
-    'column2': ['a', 'b', 'c']
-})
-
-# Create and output the result
-result = RawDataset(
-    name="My Generated Dataset",
-    description="Description of the generated dataset",
-    data=df,
-    format="csv",
-    tags=["generated", "example"]
-)
-
-# Output the dataset
-task.output(result)
-print("Task completed successfully!")`}
           />
         </PanelContent>
       </Panel>
@@ -239,7 +232,17 @@ print("Task completed successfully!")`}
           </div>
         </PanelHeader>
         <PanelContent padding="none">
-          {(realtimeOutput.length > 0 || realtimeError || realtimeStatus === 'executing') ? (
+          {loadingHistoricalOutput ? (
+            <div className="flex items-center justify-center h-full bg-gray-900">
+              <div className="text-center">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-cyan-400 mx-auto mb-4"></div>
+                <h3 className="text-lg font-medium text-gray-400 mb-2">Loading output...</h3>
+                <p className="text-gray-500">
+                  Fetching execution history for this task
+                </p>
+              </div>
+            </div>
+          ) : (realtimeOutput.length > 0 || realtimeError || realtimeStatus === 'executing') ? (
             <div 
               ref={outputRef}
               className="h-full overflow-auto bg-gray-900 text-green-400 font-mono text-sm p-4"

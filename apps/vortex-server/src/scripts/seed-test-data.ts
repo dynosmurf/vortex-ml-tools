@@ -2,8 +2,8 @@
 
 import 'reflect-metadata';
 import { AppDataSource, initializeDataSource } from '../data-source';
-import { DatasetTask } from '../entities/dataset-task.entity';
-import { RawDataset } from '../entities/raw-dataset.entity';
+import { DatasetTask } from '../entities/task.entity';
+import { Dataset } from '../entities/dataset.entity';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -65,7 +65,7 @@ async function seedDatabase() {
     console.log('🗑️ Clearing existing data...');
 
     // Clear raw datasets first (they reference tasks)
-    const rawDatasetRepo = AppDataSource.getRepository(RawDataset);
+    const rawDatasetRepo = AppDataSource.getRepository(Dataset);
     await rawDatasetRepo.query('DELETE FROM raw_datasets');
 
     // Clear dataset tasks
@@ -146,7 +146,7 @@ print(f"Generated dataset v2 with {len(df)} rows and {len(df.columns)} columns")
     console.log('✅ Created dataset generation tasks');
 
     // Create Raw Datasets for generation tasks
-    const rawDataset1 = AppDataSource.getRepository(RawDataset).create({
+    const rawDataset1 = AppDataSource.getRepository(Dataset).create({
       id: 1,
       name: 'Generated Dataset v1',
       description: 'First version of generated test dataset',
@@ -173,10 +173,10 @@ print(f"Generated dataset v2 with {len(df)} rows and {len(df.columns)} columns")
       updatedAt: new Date('2024-01-01T10:08:00Z'),
     });
 
-    await AppDataSource.getRepository(RawDataset).save(rawDataset1);
+    await AppDataSource.getRepository(Dataset).save(rawDataset1);
     console.log('✅ Created first raw dataset');
 
-    const rawDataset2 = AppDataSource.getRepository(RawDataset).create({
+    const rawDataset2 = AppDataSource.getRepository(Dataset).create({
       id: 2,
       name: 'Generated Dataset v2',
       description: 'Second version of generated test dataset',
@@ -203,7 +203,7 @@ print(f"Generated dataset v2 with {len(df)} rows and {len(df.columns)} columns")
       updatedAt: new Date('2024-01-01T11:07:00Z'),
     });
 
-    await AppDataSource.getRepository(RawDataset).save(rawDataset2);
+    await AppDataSource.getRepository(Dataset).save(rawDataset2);
     console.log('✅ Created raw datasets for generation tasks');
 
     // Create Feature Task
@@ -289,7 +289,7 @@ for col in output_df.columns:
     console.log('✅ Created feature task');
 
     // Create Raw Dataset for feature task
-    const featureDataset = AppDataSource.getRepository(RawDataset).create({
+    const featureDataset = AppDataSource.getRepository(Dataset).create({
       id: 9,
       name: 'Age Groups Feature Dataset',
       description: 'Dataset with age group features added',
@@ -322,7 +322,7 @@ for col in output_df.columns:
       updatedAt: new Date('2024-01-01T12:08:00Z'),
     });
 
-    await AppDataSource.getRepository(RawDataset).save(featureDataset);
+    await AppDataSource.getRepository(Dataset).save(featureDataset);
     console.log('✅ Created feature dataset');
 
     // Create Finalize Tasks
@@ -467,7 +467,7 @@ print(f"Finalized dataset with {len(final_df)} rows and {len(final_df.columns)} 
     ];
 
     const finalizeDatasetEntities = finalizeDatasets.map(dataset =>
-      AppDataSource.getRepository(RawDataset).create({
+      AppDataSource.getRepository(Dataset).create({
         id: dataset.id,
         name: dataset.name,
         description: `${dataset.split} split from finalize task`,
@@ -512,7 +512,7 @@ print(f"Finalized dataset with {len(final_df)} rows and {len(final_df.columns)} 
       })
     );
 
-    await AppDataSource.getRepository(RawDataset).save(finalizeDatasetEntities);
+    await AppDataSource.getRepository(Dataset).save(finalizeDatasetEntities);
     console.log('✅ Created finalize datasets');
 
     console.log('\n🎉 Database seeding completed successfully!');

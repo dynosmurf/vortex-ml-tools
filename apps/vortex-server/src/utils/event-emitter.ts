@@ -1,7 +1,7 @@
 import { EventEmitter } from 'events';
 
-export interface VisualizationExecutionEvent {
-  visualizationId: number;
+export interface VizExecutionEvent {
+  vizId: number;
   type: 'status' | 'output' | 'error' | 'completed';
   data: {
     status?: 'executing' | 'completed' | 'error';
@@ -12,7 +12,7 @@ export interface VisualizationExecutionEvent {
   timestamp: Date;
 }
 
-export interface DatasetTaskExecutionEvent {
+export interface TaskExecutionEvent {
   taskId: number;
   type: 'status' | 'output' | 'error' | 'completed';
   data: {
@@ -23,42 +23,42 @@ export interface DatasetTaskExecutionEvent {
   timestamp: Date;
 }
 
-class VisualizationEventEmitter extends EventEmitter {
-  emitVisualizationEvent(event: VisualizationExecutionEvent) {
-    console.log(`🎉 Emitting event for visualization ${event.visualizationId}, type: ${event.type}, listeners: ${this.listenerCount(`visualization:${event.visualizationId}`)}`);
-    this.emit(`visualization:${event.visualizationId}`, event);
-    this.emit('visualization:all', event);
+class VizEventEmitter extends EventEmitter {
+  emitVizEvent(event: VizExecutionEvent) {
+    console.log(`🎉 Emitting event for viz ${event.vizId}, type: ${event.type}, listeners: ${this.listenerCount(`viz:${event.vizId}`)}`);
+    this.emit(`viz:${event.vizId}`, event);
+    this.emit('viz:all', event);
   }
 
-  subscribeToVisualization(visualizationId: number, callback: (event: VisualizationExecutionEvent) => void) {
-    console.log(`📝 Subscribing to visualization ${visualizationId}`);
-    this.on(`visualization:${visualizationId}`, callback);
+  subscribeToViz(vizId: number, callback: (event: VizExecutionEvent) => void) {
+    console.log(`📝 Subscribing to viz ${vizId}`);
+    this.on(`viz:${vizId}`, callback);
     return () => {
-      console.log(`🗑️ Unsubscribing from visualization ${visualizationId}`);
-      this.off(`visualization:${visualizationId}`, callback);
+      console.log(`🗑️ Unsubscribing from viz ${vizId}`);
+      this.off(`viz:${vizId}`, callback);
     };
   }
 
-  subscribeToAllVisualizations(callback: (event: VisualizationExecutionEvent) => void) {
-    console.log(`📝 Subscribing to all visualizations`);
-    this.on('visualization:all', callback);
+  subscribeToAllVizs(callback: (event: VizExecutionEvent) => void) {
+    console.log(`📝 Subscribing to all vizs`);
+    this.on('viz:all', callback);
     return () => {
-      console.log(`🗑️ Unsubscribing from all visualizations`);
-      this.off('visualization:all', callback);
+      console.log(`🗑️ Unsubscribing from all vizs`);
+      this.off('viz:all', callback);
     };
   }
 }
 
-export const visualizationEventEmitter = new VisualizationEventEmitter();
+export const vizEventEmitter = new VizEventEmitter();
 
-class DatasetTaskEventEmitter extends EventEmitter {
-  emitDatasetTaskEvent(event: DatasetTaskExecutionEvent) {
+class TaskEventEmitter extends EventEmitter {
+  emitTaskEvent(event: TaskExecutionEvent) {
     console.log(`🎉 Emitting event for dataset task ${event.taskId}, type: ${event.type}, listeners: ${this.listenerCount(`task:${event.taskId}`)}`);
     this.emit(`task:${event.taskId}`, event);
     this.emit('task:all', event);
   }
 
-  subscribeToDatasetTask(taskId: number, callback: (event: DatasetTaskExecutionEvent) => void) {
+  subscribeToTask(taskId: number, callback: (event: TaskExecutionEvent) => void) {
     console.log(`📝 Subscribing to dataset task ${taskId}`);
     this.on(`task:${taskId}`, callback);
     return () => {
@@ -67,7 +67,7 @@ class DatasetTaskEventEmitter extends EventEmitter {
     };
   }
 
-  subscribeToAllDatasetTasks(callback: (event: DatasetTaskExecutionEvent) => void) {
+  subscribeToAllTasks(callback: (event: TaskExecutionEvent) => void) {
     console.log(`📝 Subscribing to all dataset tasks`);
     this.on('task:all', callback);
     return () => {
@@ -77,4 +77,4 @@ class DatasetTaskEventEmitter extends EventEmitter {
   }
 }
 
-export const datasetTaskEventEmitter = new DatasetTaskEventEmitter();
+export const taskEventEmitter = new TaskEventEmitter();

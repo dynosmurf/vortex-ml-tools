@@ -1,12 +1,12 @@
 import React from 'react';
 import { TaskEditorTabType } from '../types.ts';
 
-interface DatasetTaskTabsProps {
+interface TaskTabsProps {
   activeTab: TaskEditorTabType;
   onTabChange: (tab: TaskEditorTabType) => void;
 }
 
-export const TaskEditorTabs: React.FC<DatasetTaskTabsProps> = ({
+export const TaskEditorTabs: React.FC<TaskTabsProps> = ({
   activeTab,
   onTabChange,
 }) => {
@@ -14,6 +14,7 @@ export const TaskEditorTabs: React.FC<DatasetTaskTabsProps> = ({
     { id: 'details', label: 'Details' },
     { id: 'inputs', label: 'Inputs' },
     { id: 'script', label: 'Python Script' },
+    { id: 'runs', label: 'Execution History' },
   ];
 
   return (

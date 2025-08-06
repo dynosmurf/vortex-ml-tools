@@ -56,7 +56,7 @@ export const InputsForm: React.FC<InputsFormProps> = ({
     const loadAvailableDatasets = async () => {
       try {
         setIsLoading(true);
-        const datasets = await trpc.rawDatasetService.list.query();
+        const datasets = await trpc.datasetService.list.query();
         
         // Filter out datasets created by the current task to prevent recursive dependencies
         const filteredDatasets = datasets.filter(d => {

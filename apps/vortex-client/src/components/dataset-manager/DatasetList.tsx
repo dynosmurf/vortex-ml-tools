@@ -1,7 +1,7 @@
 import React from 'react';
 import { DatasetCard } from '../shared/DatasetCard';
 
-export interface RawDataset {
+export interface Dataset {
   id: number;
   name: string;
   description: string;
@@ -28,9 +28,9 @@ export interface RawDataset {
 }
 
 interface DatasetListProps {
-  datasets: RawDataset[];
-  selectedDataset: RawDataset | null;
-  onDatasetSelect: (dataset: RawDataset) => void;
+  datasets: Dataset[];
+  selectedDataset: Dataset | null;
+  onDatasetSelect: (dataset: Dataset) => void;
   isLoading: boolean;
 }
 

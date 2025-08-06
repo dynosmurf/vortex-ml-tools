@@ -2,10 +2,23 @@ import {
   Entity,
   PrimaryGeneratedColumn,
   Column,
-  CreateDateColumn,
-  UpdateDateColumn,
+  ValueTransformer,
 } from 'typeorm';
-import { RawDataset } from './raw-dataset.entity';
+import { Dataset } from './dataset.entity';
+
+// Custom transformer to store timestamps with millisecond precision
+const timestampTransformer: ValueTransformer = {
+  to: (value: Date | null): string | null => {
+    if (!value) return null;
+    // Store as ISO string which includes milliseconds
+    return value.toISOString();
+  },
+  from: (value: string | null): Date | null => {
+    if (!value) return null;
+    // Parse from ISO string back to Date
+    return new Date(value);
+  },
+};
 
 export interface InputDatasetDependency {
   datasetId: number;
@@ -21,8 +34,8 @@ export interface InputColumnSpec {
   description?: string;
 }
 
-@Entity('dataset_tasks')
-export class DatasetTask {
+@Entity('tasks')
+export class Task {
   @PrimaryGeneratedColumn()
   id!: number;
 
@@ -35,7 +48,7 @@ export class DatasetTask {
   @Column({ type: 'text' })
   script!: string;
 
-  @Column({ type: 'json', nullable: true })
+  @Column({ type: 'json' })
   tags!: string[];
 
   @Column({ type: 'varchar', length: 50, default: 'draft' })
@@ -61,11 +74,19 @@ export class DatasetTask {
   rerunAutomatically!: boolean;
 
   // Results - generated datasets (loaded manually in service)
-  generatedDatasets!: RawDataset[];
+  generatedDatasets!: Dataset[];
 
-  @CreateDateColumn()
+  @Column({ 
+    type: 'text',
+    transformer: timestampTransformer,
+    nullable: false
+  })
   createdAt!: Date;
 
-  @UpdateDateColumn()
+  @Column({ 
+    type: 'text',
+    transformer: timestampTransformer,
+    nullable: false
+  })
   updatedAt!: Date;
 }
