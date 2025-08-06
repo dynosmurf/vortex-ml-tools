@@ -1,23 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Task } from './task-editor/TaskEditor';
+import { Task, Run } from '../../types/shared';
 import { trpc } from '../../api';
-
-interface Run {
-  id: number;
-  sourceType: 'task' | 'viz';
-  sourceId: number;
-  status: 'running' | 'completed' | 'error' | 'cancelled';
-  startTime: Date;
-  endTime: Date | null;
-  exitCode: number | null;
-  stdoutPath: string | null;
-  stderrPath: string | null;
-  scriptPath: string | null;
-  errorMessage: string | null;
-  metadata: Record<string, any> | null;
-  createdAt: Date;
-  updatedAt: Date;
-}
 
 interface TaskRunsProps {
   task: Task | null;
@@ -43,7 +26,7 @@ export const TaskRuns: React.FC<TaskRunsProps> = ({ task }) => {
 
   // Load runs when task changes
   useEffect(() => {
-    if (task) {
+    if (task?.id) {
       setLoadingRuns(true);
       trpc.runService.getRunsForSource.query({
         sourceType: 'task',
@@ -77,7 +60,7 @@ export const TaskRuns: React.FC<TaskRunsProps> = ({ task }) => {
 
   // Load output when selected run changes
   useEffect(() => {
-    if (selectedRun) {
+    if (selectedRun?.id) {
       setLoadingOutput(true);
       trpc.runService.getRunOutput.query({
         runId: selectedRun.id,

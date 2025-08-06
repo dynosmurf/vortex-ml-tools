@@ -5,6 +5,7 @@ import {
   ValueTransformer,
 } from 'typeorm';
 import { Dataset } from './dataset.entity';
+import { Run } from './run.entity';
 
 // Custom transformer to store timestamps with millisecond precision
 const timestampTransformer: ValueTransformer = {
@@ -42,6 +43,9 @@ export class Task {
   @Column({ type: 'varchar', length: 255 })
   name!: string;
 
+  @Column({ type: 'varchar', length: 50, default: 'task' })
+  type!: 'task' | 'viz'
+
   @Column({ type: 'text' })
   description!: string;
 
@@ -57,8 +61,6 @@ export class Task {
   @Column({ type: 'text', nullable: true })
   error!: string | null;
 
-  @Column({ type: 'json', nullable: true })
-  executionOutput!: string[];
 
   @Column({ type: 'integer', default: 1 })
   version!: number;
@@ -67,14 +69,17 @@ export class Task {
   frozenFromTaskId!: number | null;
 
   // Input dataset dependencies - can be zero, one, or multiple datasets
-  @Column({ type: 'json', nullable: true })
-  inputDatasets!: InputDatasetDependency[] | null;
+  @Column({ type: 'json', nullable: false, default: "[]" })
+  inputDatasets!: InputDatasetDependency[];
 
   @Column({ type: 'boolean', default: false })
   rerunAutomatically!: boolean;
 
   // Results - generated datasets (loaded manually in service)
   generatedDatasets!: Dataset[];
+
+  // Latest run for this task (loaded manually in service)
+  latestRun!: Run | null;
 
   @Column({ 
     type: 'text',

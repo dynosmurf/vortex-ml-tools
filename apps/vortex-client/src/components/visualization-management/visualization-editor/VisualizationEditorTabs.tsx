@@ -1,10 +1,10 @@
 import React from 'react';
-import { VisualizationEditorTabType, Visualization } from '../types.ts';
+import { VisualizationEditorTabType, Task } from '../types.ts';
 
 interface DatasetVisualizationTabsProps {
   activeTab: VisualizationEditorTabType;
   onTabChange: (tab: VisualizationEditorTabType) => void;
-  visualization?: Visualization | null;
+  visualization?: Task | null;
 }
 
 export const VisualizationEditorTabs: React.FC<DatasetVisualizationTabsProps> = ({

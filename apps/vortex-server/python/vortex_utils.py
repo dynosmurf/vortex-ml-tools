@@ -3,7 +3,7 @@
 Vortex ML Python Utilities
 
 This module provides utility classes and functions for Vortex ML task execution,
-including dataset handling, output management, and visualization support.
+including dataset handling, output management, and viz support.
 """
 
 import sys
@@ -201,27 +201,27 @@ class Task:
 
 
 class Viz:
-    """Main visualization class for creating and outputting visualizations."""
+    """Main viz class for creating and outputting vizs."""
     
     def __init__(self, viz_id: int, input_datasets: List = None):
         self.id = viz_id
         self.inputs = input_datasets or []
         self._html_content = None
-        self.visualization_helper = VisualizationHelper()
+        self.viz_helper = VizHelper()
     
     def output_html(self, html_content: str):
-        """Output HTML content for the visualization."""
+        """Output HTML content for the viz."""
         self._html_content = html_content
         
     def get_html(self) -> str:
-        """Get the HTML content for this visualization."""
+        """Get the HTML content for this viz."""
         if self._html_content is None:
             raise ValueError("No HTML content has been set. Call viz.output_html() with your HTML content.")
         return self._html_content
 
 
-class VisualizationHelper:
-    """Helper class for visualization-specific functionality."""
+class VizHelper:
+    """Helper class for viz-specific functionality."""
     
     def __init__(self):
         self.html_output = ""
@@ -575,7 +575,7 @@ def initialize_task_environment(task_data: Dict[str, Any], input_datasets_data: 
 
 
 def initialize_viz_environment(viz_data: dict, input_datasets_data: List[Dict[str, Any]] = None):
-    """Initialize visualization environment and return a Viz object."""
+    """Initialize viz environment and return a Viz object."""
     viz_id = viz_data['id']
     
     # Initialize input datasets
@@ -693,18 +693,18 @@ def output_task_result_legacy(task: Task, working_directory: str):
     return output_task_result(task, datasets_directory)
 
 
-def output_visualization_result(viz: Viz, output_directory: str = None):
+def output_viz_result(viz: Viz, output_directory: str = None):
     """
-    DEPRECATED: Use output_visualization_result_to_file instead.
+    DEPRECATED: Use output_viz_result_to_file instead.
     This function now requires an output_directory parameter.
     """
     if output_directory is None:
-        raise ValueError("output_visualization_result now requires output_directory parameter. Use output_visualization_result_to_file(viz, output_directory)")
-    return output_visualization_result_to_file(viz, output_directory)
+        raise ValueError("output_viz_result now requires output_directory parameter. Use output_viz_result_to_file(viz, output_directory)")
+    return output_viz_result_to_file(viz, output_directory)
 
 
-def output_visualization_result_to_file(viz: Viz, output_directory: str):
-    """Output visualization results from a Viz object to a file."""
+def output_viz_result_to_file(viz: Viz, output_directory: str):
+    """Output viz results from a Viz object to a file."""
     original_print("VORTEX_STATUS:Visualization completed!", flush=True)
     
     html_content = viz.get_html()

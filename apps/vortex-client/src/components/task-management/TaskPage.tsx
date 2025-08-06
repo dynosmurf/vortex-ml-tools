@@ -62,7 +62,6 @@ export const TaskPage: React.FC = () => {
       if (selectedTask && selectedTask.id === task.id) {
         setSelectedTask({
           ...selectedTask,
-          executionOutput: [],
           error: null,
           status: 'executing'
         });
@@ -81,7 +80,6 @@ export const TaskPage: React.FC = () => {
           ...selectedTask,
           status: 'error',
           error: error instanceof Error ? error.message : 'Failed to start execution. Server returned an error.',
-          executionOutput: []
         });
       }
       
@@ -92,7 +90,6 @@ export const TaskPage: React.FC = () => {
               ...t, 
               status: 'error' as const,
               error: error instanceof Error ? error.message : 'Failed to start execution. Server returned an error.',
-              executionOutput: []
             }
           : t
       ));

@@ -4,8 +4,6 @@ import 'sqlite3';
 import { configService } from './services/config.service.ts';
 import { Task } from './entities/task.entity.ts';
 import { Dataset } from './entities/dataset.entity.ts';
-import { Viz } from './entities/viz.entity.ts';
-import { PythonCode } from './entities/python-code.entity.ts';
 import { Run } from './entities/run.entity.ts';
 
 // Create data source instance (will be configured later)
@@ -24,10 +22,8 @@ export const initializeDataSource = async (): Promise<void> => {
       type: 'sqlite',
       database: databasePath,
       entities: [
-        PythonCode,
         Dataset,
         Task,
-        Viz,
         Run,
       ],
       synchronize: true,

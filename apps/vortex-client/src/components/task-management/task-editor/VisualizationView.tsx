@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Visualization } from '../types';
+import { Task } from '../../../types/shared';
+import { trpc } from '../../../api';
 
 interface VisualizationViewProps {
-  visualization?: Visualization | null;
+  visualization?: Task | null;
 }
 
 export const VisualizationView: React.FC<VisualizationViewProps> = ({ visualization }) => {
@@ -13,22 +14,17 @@ export const VisualizationView: React.FC<VisualizationViewProps> = ({ visualizat
   useEffect(() => {
     if (visualization?.id && visualization.status === 'completed') {
       setIsLoading(true);
-      // TODO: Update to use new API for getting visualization HTML
-      // trpc.vizService.getVisualizationHtml.query({ id: visualization.id })
-      //   .then((result: any) => {
-      //     setHtmlContent(result.html);
-      //   })
-      //   .catch((error: any) => {
-      //     console.error('Failed to fetch visualization HTML:', error);
-      //     setHtmlContent(null);
-      //   })
-      //   .finally(() => {
-      //     setIsLoading(false);
-      //   });
-      
-      // For now, show a placeholder
-      setHtmlContent('<p>Visualization HTML content will be available when the API is updated.</p>');
-      setIsLoading(false);
+      trpc.taskService.getVizHtml.query({ id: visualization.id })
+        .then((htmlContent: string) => {
+          setHtmlContent(htmlContent);
+        })
+        .catch((error: unknown) => {
+          console.error('Failed to fetch visualization HTML:', error);
+          setHtmlContent(null);
+        })
+        .finally(() => {
+          setIsLoading(false);
+        });
     } else {
       setHtmlContent(null);
     }
@@ -61,11 +57,6 @@ export const VisualizationView: React.FC<VisualizationViewProps> = ({ visualizat
             {visualization?.status === 'error' && 'An error occurred during visualization generation.'}
             {!visualization && 'Select a visualization to view its output.'}
           </p>
-          {visualization?.errorMessage && (
-            <div className="mt-4 p-3 bg-red-50 border border-red-200 rounded text-sm text-red-600">
-              <strong>Error:</strong> {visualization.errorMessage}
-            </div>
-          )}
         </div>
       </div>
     );

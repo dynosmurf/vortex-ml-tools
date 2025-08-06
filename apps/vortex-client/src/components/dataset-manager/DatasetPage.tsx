@@ -267,19 +267,6 @@ export const DatasetPage: React.FC = () => {
                 </div>
               )}
 
-              {selectedDataset.executionOutput && selectedDataset.executionOutput.length > 0 && (
-                <div className="mb-6">
-                  <h3 className="text-lg font-semibold text-gray-700 mb-2">
-                    Execution Output
-                  </h3>
-                  <div className="bg-gray-50 border border-gray-200 rounded-lg p-4">
-                    <pre className="text-sm text-gray-700 whitespace-pre-wrap overflow-auto">
-                      {selectedDataset.executionOutput.join('\n')}
-                    </pre>
-                  </div>
-                </div>
-              )}
-
               {selectedDataset.filePath && (
                 <div className="mb-6">
                   <h3 className="text-lg font-semibold text-gray-700 mb-2">

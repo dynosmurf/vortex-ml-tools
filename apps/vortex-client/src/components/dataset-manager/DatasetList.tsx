@@ -8,7 +8,6 @@ export interface Dataset {
   tags: string[] | null;
   status: 'completed' | 'error';
   error: string | null;
-  executionOutput?: string[];
   metadata?: Record<string, unknown> | null;
   schema?: Record<string, unknown> | null;
   format?: string | null;

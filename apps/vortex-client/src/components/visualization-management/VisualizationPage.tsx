@@ -7,8 +7,12 @@ import { LeftSidebarContent } from '../common/layout/LeftSidebarContent';
 import { MainContainer } from '../common/layout/MainContainer';
 import { MainContent } from '../common/layout/MainContent';
 import { VisualizationList } from './VisualizationList';
-import { VisualizationEditor } from './visualization-editor/VisualizationEditor';
-import { Visualization, VisualizationEditorTabType } from './types';
+import TaskEditor from '../task-management/task-editor/TaskEditor';
+import { Task, TaskTabType } from '../../types/shared';
+
+// Use Task as Visualization for backwards compatibility
+type Visualization = Task;
+type VisualizationEditorTabType = TaskTabType;
 
 // Main Component
 export const VisualizationPage: React.FC = () => {
@@ -19,17 +23,7 @@ export const VisualizationPage: React.FC = () => {
   const [selectedVisualization, setSelectedVisualization] = useState<Visualization | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [showCreateForm, setShowCreateForm] = useState(false);
-  const [fullScreenViz, setFullScreenViz] = useState<Visualization | null>(null);
   const pollingIntervalRef = useRef<NodeJS.Timeout | null>(null);
-
-  // Form state for create/edit
-  const [formData, setFormData] = useState({
-    name: '',
-    description: '',
-    script: '',
-    inputDatasetIds: [] as number[],
-    tags: [] as string[],
-  });
 
   // Load visualizations and datasets
   useEffect(() => {
@@ -81,8 +75,10 @@ export const VisualizationPage: React.FC = () => {
   const loadData = async () => {
     try {
       setIsLoading(true);
-      const vizResult = await trpc.vizService.list.query();
-      setVisualizations(vizResult || []);
+      const allTasks = await trpc.taskService.list.query();
+      // Filter for visualization tasks only
+      const vizTasks = allTasks?.filter(task => task.type === 'viz') || [];
+      setVisualizations(vizTasks);
     } catch (error) {
       console.error('Failed to load data:', error);
     } finally {
@@ -104,22 +100,11 @@ export const VisualizationPage: React.FC = () => {
 
   const handleExecute = async (visualization: Visualization) => {
     try {
-      await trpc.vizService.execute.mutate({ id: visualization.id });
+      await trpc.taskService.execute.mutate({ id: visualization.id });
       loadData(); // Refresh to show executing status
     } catch (error) {
       console.error('Failed to execute visualization:', error);
     }
-  };
-
-  const handleEdit = (visualization: Visualization) => {
-    setFormData({
-      name: visualization.name,
-      description: visualization.description,
-      script: visualization.script,
-      inputDatasetIds: visualization.inputDatasets?.map(d => d.datasetId) || [],
-      tags: visualization.tags || [],
-    });
-    setShowCreateForm(true);
   };
 
   const handleVisualizationUpdate = (updatedVisualization: Visualization) => {
@@ -144,16 +129,6 @@ export const VisualizationPage: React.FC = () => {
     navigate('/visualizations');
     setShowCreateForm(false);
     setSelectedVisualization(null);
-  };
-
-  const resetForm = () => {
-    setFormData({
-      name: '',
-      description: '',
-      script: '',
-      inputDatasetIds: [],
-      tags: [],
-    });
   };
 
   return (
@@ -185,16 +160,16 @@ export const VisualizationPage: React.FC = () => {
       </LeftSidebar>
 
       <MainContent>
-        <VisualizationEditor
-          key={selectedVisualization?.id || 'new-Visualization-editor'}
-          selectedVisualization={selectedVisualization}
+        <TaskEditor
+          key={selectedVisualization?.id || 'new-viz-editor'}
+          selectedTask={selectedVisualization}
           showCreateForm={showCreateForm}
-          isPolling={isPolling}
-          initialTab={tab}
-          onVisualizationUpdate={handleVisualizationUpdate}
-          onVisualizationCreate={handleVisualizationCreate}
-          onVisualizationDelete={handleVisualizationDelete}
-          onExecuteVisualization={handleExecute}
+          taskType="viz"
+          initialTab={tab as TaskTabType}
+          onTaskUpdate={handleVisualizationUpdate}
+          onTaskCreate={handleVisualizationCreate}
+          onTaskDelete={handleVisualizationDelete}
+          onExecuteTask={handleExecute}
           onTabChange={handleTabChange}
           onCancel={handleCancel}
         />

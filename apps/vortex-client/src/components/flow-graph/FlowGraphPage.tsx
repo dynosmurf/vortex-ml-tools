@@ -56,14 +56,13 @@ interface ApiVisualization {
   id: number;
   name: string;
   description: string;
-  status: 'draft' | 'executing' | 'completed' | 'error';
+  status: 'draft' | 'executing' | 'completed' | 'error' | 'frozen';
   createdAt: Date;
   updatedAt: Date;
   inputDatasets?: { datasetId: number; datasetName?: string; version?: number }[] | null;
-  tags: string[] | null;
+  tags: string[];
   script: string;
   renderedHtml?: string | null;
-  executionOutput?: string[];
   errorMessage?: string | null;
   lastExecutionStartedAt?: Date | null;
   version?: number;
@@ -370,15 +369,15 @@ export const FlowGraphPage: React.FC = () => {
       setIsLoading(true);
       
       // Fetch data from API
-      const [tasksResult, datasetsResult, visualizationsResult] = await Promise.all([
+      const [allTasksResult, datasetsResult] = await Promise.all([
         trpc.taskService.list.query(),
-        trpc.datasetService.list.query(),
-        trpc.vizService.list.query()
+        trpc.datasetService.list.query()
       ]);
 
-      const tasks = tasksResult || [];
+      const allTasks = allTasksResult || [];
       const datasets = datasetsResult || [];
-      const visualizations = visualizationsResult || [];
+      const tasks = allTasks.filter(task => task.type === 'task');
+      const visualizations = allTasks.filter(task => task.type === 'viz');
 
       console.log('Tasks:', tasks);
       console.log('Datasets:', datasets);

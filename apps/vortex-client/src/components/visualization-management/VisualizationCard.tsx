@@ -90,7 +90,7 @@ const VisualizationCard: React.FC<VisualizationCardProps> = ({
       {/* Footer with metadata */}
       <div className="flex justify-between items-center text-xs text-gray-500">
         <div className="flex items-center space-x-2">
-          {visualization.frozenFromVizId && (
+          {visualization.frozenFromTaskId && (
             <span className="text-purple-600 font-medium">↻ derived</span>
           )}
         </div>

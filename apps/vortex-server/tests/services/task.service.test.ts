@@ -85,7 +85,6 @@ describe('TaskService Integration Tests', () => {
       expect(foundTask).toBeDefined();
       expect(foundTask!.id).toBe(createdTask.id);
       expect(foundTask!.name).toBe(taskData.name);
-      expect(foundTask!.executionOutput).toEqual([]);
       expect(foundTask!.generatedDatasets).toEqual([]);
     });
 

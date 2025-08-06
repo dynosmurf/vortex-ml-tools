@@ -12,7 +12,7 @@ interface TaskScriptFormProps {
   task: Task | null;
   canEdit: boolean;
   onChange: (script: string) => void;
-  onTaskStatusChange?: (taskId: number, status: 'draft' | 'executing' | 'completed' | 'error' | 'frozen', executionOutput?: string[]) => void;
+  onTaskStatusChange?: (taskId: number, status: 'draft' | 'executing' | 'completed' | 'error' | 'frozen') => void;
   runId?: number | null;
   onRunIdClear?: () => void;
 }
@@ -33,60 +33,39 @@ export const TaskScriptForm: React.FC<TaskScriptFormProps> = ({
   statusChangeRef.current = onTaskStatusChange;
 
   // Real-time execution state
-  const [realtimeOutput, setRealtimeOutput] = useState<string[]>(task?.executionOutput || []);
+  const [realtimeOutput, setRealtimeOutput] = useState<string[]>([]);
   const [realtimeStatus, setRealtimeStatus] = useState<string | null>(task?.status || null);
   const [realtimeError, setRealtimeError] = useState<string | null>(task?.error || null);
   const [loadingHistoricalOutput, setLoadingHistoricalOutput] = useState(false);
+  const [historicalOutput, setHistoricalOutput] = useState<string[]>([]);
 
-  // Load latest run output when task changes
   useEffect(() => {
-    if (task && !runId) {
-      // Only load historical output if we're not currently executing
-      setLoadingHistoricalOutput(true);
-      
-      // Load the latest run for this task
-      trpc.runService.getLatestRun.query({
-        sourceType: 'task',
-        sourceId: task.id,
-      })
-        .then(async (latestRun) => {
-          if (latestRun && latestRun.status !== 'running') {
-            // Load the output for the latest completed run
-            const output = await trpc.runService.getRunOutput.query({
-              runId: latestRun.id,
-            });
-            
-            setRealtimeOutput(output.combined || []);
-            setRealtimeStatus(latestRun.status);
-            setRealtimeError(latestRun.errorMessage);
-          } else {
-            // No previous runs or latest run is still running
-            setRealtimeOutput(task.executionOutput || []);
-            setRealtimeStatus(task.status);
-            setRealtimeError(task.error);
-          }
-        })
-        .catch((error) => {
-          console.warn('Failed to load latest run output:', error);
-          // Fallback to task execution output
-          setRealtimeOutput(task.executionOutput || []);
-          setRealtimeStatus(task.status);
-          setRealtimeError(task.error);
-        })
-        .finally(() => {
-          setLoadingHistoricalOutput(false);
+    (async () => {
+      // The run id passed from the parent is the runId of a currently executing run
+      if (task && !runId) {
+        setLoadingHistoricalOutput(true)
+        console.log("Loading historical output for task:", task.id);
+        const lastRun = await trpc.runService.getLatestRun.query({
+          sourceType: 'task',
+          sourceId: task.id,
         });
-    }
-  }, [task?.id, runId]); // Reset when task ID changes or runId changes
-
-  // Initialize real-time state from task data (fallback)
-  useEffect(() => {
-    if (task && !loadingHistoricalOutput && !runId) {
-      setRealtimeOutput(task.executionOutput || []);
-      setRealtimeStatus(task.status);
-      setRealtimeError(task.error);
-    }
-  }, [task?.id, loadingHistoricalOutput, runId]); // Only reset when task ID changes
+        if (lastRun && ['completed', 'error', 'cancelled'].includes(lastRun.status)) {
+          console.log("Found last run for task:", lastRun.id);
+          const runOutput = await trpc.runService.getRunOutput.query({
+            runId: lastRun.id
+          })
+          console.log("Loaded historical output for run:", runOutput);
+          if (!runOutput) {
+            throw new Error(`No run found for provided run id: ${lastRun.id}`)
+          }
+          // TODO: pretty sure this setup causes a race condition if tasks are changed quickly
+          // will fix this later by using the react-query integration
+          setHistoricalOutput(runOutput.combined)
+          setLoadingHistoricalOutput(false)
+        } 
+      }
+    })()
+  }, [task, runId])  // Include full task object to properly track changes
 
 
   // Subscribe to run output if runId is present
@@ -98,38 +77,84 @@ export const TaskScriptForm: React.FC<TaskScriptFormProps> = ({
     setRealtimeStatus('executing');
 
     try {
-      const subscription = trpc.taskService.onRunOutput.subscribe(
+      const subscription = trpc.runService.onRunUpdate.subscribe(
         { runId },
         {
           onData: (data) => {
-            // Handle output events
+            console.log('📡 Received run event:', data);
+            
+            // Handle different event types
             switch (data.type) {
               case 'status':
-                setRealtimeStatus(data.data.status || null);
-                if (data.data.status && statusChangeRef.current && task) {
-                  statusChangeRef.current(task.id, data.data.status);
+                // Handle output status events (starting/stopping)
+                if (data.eventType === 'run.output.status') {
+                  console.log('Status update:', data.data.status);
                 }
                 break;
+                
               case 'output':
-                if (data.data.output) {
-                  setRealtimeOutput(prev => [...prev, data.data.output!]);
+                // Handle stdout/stderr output
+                if (data.eventType === 'run.output.stdout' && data.data.line) {
+                  setRealtimeOutput(prev => [...prev, data.data.line]);
+                } else if (data.eventType === 'run.output.stderr' && data.data.line) {
+                  setRealtimeOutput(prev => [...prev, `[ERROR] ${data.data.line}`]);
                 }
                 break;
+                
+              case 'run_event':
+                // Handle run lifecycle events
+                if (data.eventType === 'run.execution_start') {
+                  setRealtimeStatus('executing');
+                  console.log('🚀 Run execution started');
+                } else if (data.eventType === 'run.execution_finish') {
+                  const run = data.data.run;
+                  if (run) {
+                    setRealtimeStatus(run.status);
+                    console.log('🏁 Run execution finished with status:', run.status);
+                    
+                    // Notify parent of task status change
+                    if (statusChangeRef.current && task) {
+                      // Map run status to task status
+                      let taskStatus: 'draft' | 'executing' | 'completed' | 'error' | 'frozen';
+                      switch (run.status) {
+                        case 'completed':
+                          taskStatus = 'completed';
+                          break;
+                        case 'error':
+                          taskStatus = 'error';
+                          if (run.errorMessage) {
+                            setRealtimeError(run.errorMessage);
+                          }
+                          break;
+                        case 'cancelled':
+                          taskStatus = 'draft';
+                          break;
+                        default:
+                          taskStatus = 'executing';
+                      }
+                      statusChangeRef.current(task.id, taskStatus);
+                    }
+                    
+                    // Clear runId after completion
+                    if (onRunIdClear && ['completed', 'error', 'cancelled'].includes(run.status)) {
+                      onRunIdClear();
+                    }
+                  }
+                }
+                break;
+                
               case 'error':
-                setRealtimeError(data.data.error || null);
+                // Handle general errors
+                setRealtimeError(data.data.error || 'Unknown error occurred');
                 setRealtimeStatus('error');
                 if (statusChangeRef.current && task) {
                   statusChangeRef.current(task.id, 'error');
                 }
                 break;
-              case 'completed':
-                setRealtimeStatus('completed');
-                // Optionally clear runId after completion
-                if (onRunIdClear) onRunIdClear();
-                break;
             }
           },
           onError: (error) => {
+            console.error('Run subscription error:', error);
             setRealtimeError('Subscription error: ' + (error?.message || error));
             setRealtimeStatus('error');
           },
@@ -137,13 +162,14 @@ export const TaskScriptForm: React.FC<TaskScriptFormProps> = ({
       );
       unsub = () => subscription.unsubscribe();
     } catch (err) {
+      console.error('Failed to subscribe to run output:', err);
       setRealtimeError('Failed to subscribe to run output');
       setRealtimeStatus('error');
     }
     return () => {
       if (unsub) unsub();
     };
-  }, [runId]);
+  }, [runId, task, onRunIdClear]);
 
   // Auto-scroll to bottom when output updates
   useEffect(() => {
@@ -151,6 +177,9 @@ export const TaskScriptForm: React.FC<TaskScriptFormProps> = ({
       outputRef.current.scrollTop = outputRef.current.scrollHeight;
     }
   }, [realtimeOutput]);
+
+  const output = runId ? realtimeOutput : historicalOutput
+  console.log("Output info:", { runId, realtimeOutputLength: realtimeOutput.length, historicalOutputLength: historicalOutput.length, taskStatus: task?.status })
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -242,7 +271,7 @@ export const TaskScriptForm: React.FC<TaskScriptFormProps> = ({
                 </p>
               </div>
             </div>
-          ) : (realtimeOutput.length > 0 || realtimeError || realtimeStatus === 'executing') ? (
+          ) : (output.length > 0 || realtimeError || realtimeStatus === 'executing') ? (
             <div 
               ref={outputRef}
               className="h-full overflow-auto bg-gray-900 text-green-400 font-mono text-sm p-4"
@@ -252,7 +281,7 @@ export const TaskScriptForm: React.FC<TaskScriptFormProps> = ({
                 color: '#00ff00'
               }}
             >
-              {realtimeOutput.length > 0 && (
+              {output.length > 0 && (
                 <div className="space-y-1">
                   <div className="text-cyan-400 font-bold">
                     $ Executing Task: {task?.name || 'Unknown Task'}
@@ -260,7 +289,7 @@ export const TaskScriptForm: React.FC<TaskScriptFormProps> = ({
                   <div className="text-gray-400">
                     =====================================
                   </div>
-                  {realtimeOutput.map((line, index) => (
+                  {output.map((line, index) => (
                     <div key={index}>
                       {formatOutput(line)}
                     </div>
@@ -268,7 +297,7 @@ export const TaskScriptForm: React.FC<TaskScriptFormProps> = ({
                 </div>
               )}
               
-              {realtimeStatus === 'executing' && realtimeOutput.length === 0 && (
+              {realtimeStatus === 'executing' && output.length === 0 && (
                 <div className="space-y-1">
                   <div className="text-cyan-400 font-bold">
                     $ Executing Task: {task?.name || 'Unknown Task'}
@@ -300,7 +329,7 @@ export const TaskScriptForm: React.FC<TaskScriptFormProps> = ({
                 </div>
               )}
               
-              {realtimeStatus === 'completed' && realtimeOutput.length > 0 && (
+              {realtimeStatus === 'completed' && output.length > 0 && (
                 <div className="mt-4 text-green-400 font-bold">
                   ✅ Task completed successfully
                 </div>

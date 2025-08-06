@@ -1,28 +1,53 @@
 import { z } from 'zod';
+import { observable } from '@trpc/server/observable';
 import { publicProcedure } from '../utils/trpc';
 import { getRunService } from './run.service';
-import { EventEmitter } from 'events';
 
 /**
- * Subscribe to output events for a specific runId.
+ * Subscribe to run execution events for a specific runId.
  * Returns an unsubscribe function.
  */
-export function subscribeToRun(runId: number, onEvent: (event: any) => void): () => void {
-  const emitter = getRunService()['runEventEmitters'].get(runId) as EventEmitter | undefined;
-  if (!emitter) {
-    // Optionally, you could throw or just no-op
-    return () => {};
-  }
-  const handler = (event: any) => onEvent(event);
-  emitter.on('output', handler);
-  emitter.on('status', handler);
-  emitter.on('error', handler);
-  emitter.on('completed', handler);
+export function subscribeToRunEvents(runId: number, onEvent: (event: any) => void): () => void {
+  const runService = getRunService();
+  const runEventEmitter = runService.getRunEventEmitter();
+  const outputEventEmitter = runService.getOutputEventEmitter();
+
+  const runHandler = (event: any) => {
+    // Filter events for this specific run
+    if (event.payload.run && event.payload.run.id === runId) {
+      onEvent(event);
+    }
+  };
+
+  const outputHandler = (event: any) => {
+    // Filter events for this specific run
+    if (event.runId === runId) {
+      onEvent(event);
+    }
+  };
+
+  // Subscribe to run events
+  runEventEmitter.on('run.created', runHandler);
+  runEventEmitter.on('run.updated', runHandler);
+  runEventEmitter.on('run.execution_start', runHandler);
+  runEventEmitter.on('run.execution_finish', runHandler);
+
+  // Subscribe to output events
+  outputEventEmitter.on('run.output.stdout', outputHandler);
+  outputEventEmitter.on('run.output.stderr', outputHandler);
+  outputEventEmitter.on('run.output.status', outputHandler);
+
   return () => {
-    emitter.off('output', handler);
-    emitter.off('status', handler);
-    emitter.off('error', handler);
-    emitter.off('completed', handler);
+    // Unsubscribe from run events
+    runEventEmitter.off('run.created', runHandler);
+    runEventEmitter.off('run.updated', runHandler);
+    runEventEmitter.off('run.execution_start', runHandler);
+    runEventEmitter.off('run.execution_finish', runHandler);
+
+    // Unsubscribe from output events
+    outputEventEmitter.off('run.output.stdout', outputHandler);
+    outputEventEmitter.off('run.output.stderr', outputHandler);
+    outputEventEmitter.off('run.output.status', outputHandler);
   };
 }
 
@@ -31,7 +56,7 @@ const runSchema = z.object({
   id: z.number(),
   sourceType: z.enum(['task', 'viz']),
   sourceId: z.number(),
-  status: z.enum(['running', 'completed', 'error', 'cancelled']),
+  status: z.enum(['idle', 'running', 'completed', 'error', 'cancelled']),
   startTime: z.date(),
   endTime: z.date().nullable(),
   exitCode: z.number().nullable(),
@@ -40,6 +65,7 @@ const runSchema = z.object({
   scriptPath: z.string().nullable(),
   errorMessage: z.string().nullable(),
   metadata: z.record(z.any()).nullable(),
+  result: z.record(z.any()).nullable(),
   createdAt: z.date(),
   updatedAt: z.date(),
 });
@@ -119,5 +145,51 @@ export const runServiceTrpc = {
         stderr,
         combined,
       };
+    }),
+
+  // Subscription for real-time run execution updates
+  onRunUpdate: publicProcedure
+    .input(z.object({ runId: z.number() }))
+    .subscription(({ input }) => {
+      console.log(`🔔 New subscription for run ${input.runId}`);
+
+      return observable<{
+        type: 'run_event' | 'output' | 'status' | 'error';
+        eventType: string;
+        data: any;
+        timestamp: string;
+      }>(emit => {
+        console.log(`📡 Setting up observer for run ${input.runId}`);
+
+        const unsubscribe = subscribeToRunEvents(
+          input.runId,
+          event => {
+            console.log(`📡 Run ${input.runId} event:`, event.eventType);
+            
+            // Determine the type of event and format the response
+            let type: 'run_event' | 'output' | 'status' | 'error' = 'run_event';
+            
+            if (event.eventType?.includes('output.stdout') || event.eventType?.includes('output.stderr')) {
+              type = 'output';
+            } else if (event.eventType?.includes('output.status')) {
+              type = 'status';
+            } else if (event.eventType?.includes('error') || event.payload?.error) {
+              type = 'error';
+            }
+
+            emit.next({
+              type,
+              eventType: event.eventType,
+              data: event.payload,
+              timestamp: event.timestamp || new Date().toISOString(),
+            });
+          }
+        );
+
+        return () => {
+          console.log(`🔴 Cleaning up subscription for run ${input.runId}`);
+          unsubscribe();
+        };
+      });
     }),
 };

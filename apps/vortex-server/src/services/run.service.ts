@@ -5,17 +5,27 @@ import { Task } from '../entities/task.entity';
 import { promises as fs } from 'fs';
 import path from 'path';
 import { spawn } from 'child_process';
-import { EventEmitter } from 'events';
 import { configService } from './config.service';
+import { RunServiceEventEmitter } from './run.events';
+import { RunOutputEventEmitter } from './run.output-events';
 
+export type RunEventTypes = 'create' | 'update' | 'finish' | 'delete'
 
 export class RunService {
   private dataSource: DataSource;
-  private inProgressRuns: Map<number, { promise: Promise<any>; controller?: AbortController }> = new Map();
-  private runEventEmitters: Map<number, EventEmitter> = new Map();
+  private inProgressRuns: Map<number, { 
+    promise: Promise<any>; 
+    controller?: AbortController;
+    onComplete?: (run: Run) => void;
+  }> = new Map();
+
+  private runEventEmitter: RunServiceEventEmitter;
+  private runOutputEmitter: RunOutputEventEmitter;
 
   constructor(dataSource?: DataSource) {
     this.dataSource = dataSource || AppDataSource;
+    this.runEventEmitter = new RunServiceEventEmitter()
+    this.runOutputEmitter = new RunOutputEventEmitter()
   }
 
   private get runRepository() {
@@ -28,7 +38,7 @@ export class RunService {
   async createRun(data: {
     sourceType: 'task' | 'viz';
     sourceId: number;
-    scriptPath?: string;
+    scriptPath: string;
     metadata?: {
       pythonVersion?: string;
       workingDirectory?: string;
@@ -44,28 +54,32 @@ export class RunService {
     
     const runTimestamp = now.toISOString().replace(/[:.]/g, '-');
     const baseFileName = `${data.sourceType}-${data.sourceId}-${runTimestamp}`;
-    
+
+
     const stdoutPath = path.join(logsDir, `${baseFileName}.stdout.log`);
     const stderrPath = path.join(logsDir, `${baseFileName}.stderr.log`);
 
     const runData = {
       sourceType: data.sourceType,
       sourceId: data.sourceId,
-      status: 'running' as const,
+      status: 'idle' as const,
       startTime: now,
       endTime: null,
       exitCode: null,
       stdoutPath,
       stderrPath,
-      scriptPath: data.scriptPath || null,
+      scriptPath: data.scriptPath,
       errorMessage: null,
-      metadata: data.metadata || null,
+      metadata: data.metadata || {},
       createdAt: now,
       updatedAt: now,
     };
 
     const run = this.runRepository.create(runData);
-    return await this.runRepository.save(run);
+
+    const savedRun =  await this.runRepository.save(run);
+    this.runEventEmitter.emitCreateEvent(savedRun);
+    return savedRun;
   }
 
   /**
@@ -77,10 +91,20 @@ export class RunService {
       status: 'completed' | 'error' | 'cancelled';
       exitCode?: number;
       errorMessage?: string;
+      result?: any;
     }
   ): Promise<Run> {
+
+    console.log('Completing run with ID:', runId, 'Data:', data);
+
     const now = new Date();
+
+    let run = await this.findById(runId); 
+    if (!run) {
+      throw new Error(`Run with ID ${runId} not found`);
+    }
     
+    // Update run first
     await this.runRepository.update(runId, {
       status: data.status,
       endTime: now,
@@ -89,10 +113,42 @@ export class RunService {
       updatedAt: now,
     });
 
+    // emit event so listeners can react to run change
+    run = await this.findById(runId);
+    if (!run) {
+      throw new Error(`Run with ID ${runId} not found after update`);
+    }
+
+    this.runOutputEmitter.emitStatusEvent(run.id, "stopping")
+    this.runEventEmitter.emitExecutionFinishEvent(run);
+
+    const inProgress = this.inProgressRuns.get(runId);
+    if (inProgress && inProgress.onComplete) {
+      inProgress.onComplete(run)
+    }
+
+    // Remove from in-progress tracking
+    this.inProgressRuns.delete(runId);
+    return run;
+  }
+
+  /**
+   * Update a run with partial data
+   * questionable if this is needed
+   */
+  async updateRun(runId: number, data: Partial<Run>): Promise<Run> {
+    const now = new Date();
+
+    await this.runRepository.update(runId, {
+      ...data,
+      updatedAt: now,
+    });
+
     const run = await this.findById(runId);
     if (!run) {
-      throw new Error('Run not found after update');
+      throw new Error(`Run with ID ${runId} not found after update`);
     }
+    this.runEventEmitter.emitUpdateEvent(run)
     return run;
   }
 
@@ -103,24 +159,6 @@ export class RunService {
     return await this.runRepository.findOne({
       where: { id },
     });
-  }
-
-  /**
-   * Update a run with partial data
-   */
-  async updateRun(runId: number, data: Partial<Run>): Promise<Run> {
-    const now = new Date();
-    
-    await this.runRepository.update(runId, {
-      ...data,
-      updatedAt: now,
-    });
-
-    const run = await this.findById(runId);
-    if (!run) {
-      throw new Error('Run not found after update');
-    }
-    return run;
   }
 
   /**
@@ -163,7 +201,7 @@ export class RunService {
   /**
    * Get currently running executions
    */
-  async getRunningExecutions(): Promise<Run[]> {
+  async getRunning(): Promise<Run[]> {
     return await this.runRepository.find({
       where: { status: 'running' },
       order: { startTime: 'DESC' },
@@ -171,24 +209,26 @@ export class RunService {
   }
 
   /**
-   * Get in-progress runs that can be cancelled
-   */
-  getInProgressRuns(): number[] {
-    return Array.from(this.inProgressRuns.keys());
-  }
-
-  /**
    * Cancel a running execution
    */
   async cancelRun(runId: number): Promise<boolean> {
     const inProgress = this.inProgressRuns.get(runId);
-    if (!inProgress) {
-      return false;
-    }
 
     // Signal cancellation if controller exists
-    if (inProgress.controller) {
+    if (inProgress && inProgress.controller) {
       inProgress.controller.abort();
+    }
+
+    // we cancel after checking for the run, just in case a run was somehow 
+    // deleted before process exits
+
+    const run = await this.findById(runId)
+    if (!run) {
+      throw new Error(`Run not found for id ${runId}`)
+    }
+
+    if (run.status !== 'running') {
+      throw new Error(`Attempt to cancel run with status ${run.status} id: ${run.id}`)
     }
 
     // Update run status to cancelled
@@ -198,8 +238,6 @@ export class RunService {
       errorMessage: 'Execution cancelled by user',
     });
 
-    // Remove from in-progress tracking
-    this.inProgressRuns.delete(runId);
     return true;
   }
 
@@ -207,13 +245,21 @@ export class RunService {
    * Cancel all running executions
    */
   async cancelAllRuns(): Promise<number> {
-    const runIds = Array.from(this.inProgressRuns.keys());
+    const procRunIds = Array.from(this.inProgressRuns.keys());
+    const dbRunIds = (await this.getRunning()).map((run) => run.id);
+
+    const uniqueIds = new Set([...procRunIds, ...dbRunIds])
+
     let cancelledCount = 0;
 
-    for (const runId of runIds) {
-      const cancelled = await this.cancelRun(runId);
-      if (cancelled) {
-        cancelledCount++;
+    for (const runId of uniqueIds) {
+      try {
+        const cancelled = await this.cancelRun(runId);
+        if (cancelled) {
+          cancelledCount++;
+        }
+      } catch {
+        console.log("Attempted to cancel run but failed runId: ${runId}")
       }
     }
 
@@ -255,93 +301,43 @@ export class RunService {
   }
 
   /**
-   * Append content to stdout file
-   */
-  async appendStdout(runId: number, content: string): Promise<void> {
-    const run = await this.findById(runId);
-    if (!run || !run.stdoutPath) {
-      throw new Error('Run not found or stdout path not set');
-    }
-
-    try {
-      await fs.appendFile(run.stdoutPath, content);
-    } catch (error) {
-      console.error(`Failed to append to stdout for run ${runId}:`, error);
-    }
-  }
-
-  /**
-   * Append content to stderr file
-   */
-  async appendStderr(runId: number, content: string): Promise<void> {
-    const run = await this.findById(runId);
-    if (!run || !run.stderrPath) {
-      throw new Error('Run not found or stderr path not set');
-    }
-
-    try {
-      await fs.appendFile(run.stderrPath, content);
-    } catch (error) {
-      console.error(`Failed to append to stderr for run ${runId}:`, error);
-    }
-  }
-
-  /**
    * Execute a Python script for a task and track the execution
    * Returns the Run instance immediately without waiting for completion
    */
   async executeScript(
     task: Task,
-    inputDatasets: any[],
     completeScript: string,
-    emitEventCallback: (type: string, data: any) => Promise<void>
+    onComplete?: (run: Run) => void
   ): Promise<Run> {
     // Create a run to track this execution
+
+    const scriptsDir = configService.getScriptsDirectory();
+    const scriptPath = path.join(
+      scriptsDir,
+      `task-${task.id}-${Date.now()}.py`
+    );
+
+    await fs.mkdir(scriptsDir, { recursive: true });
+
+    console.log('[RunService] Writing script to:', scriptPath);
+    await fs.writeFile(scriptPath, completeScript);
+
     const run = await this.createRun({
       sourceType: 'task',
       sourceId: task.id,
+      scriptPath,
       metadata: {
         workingDirectory: configService.getWorkingDirectory(),
         pythonVersion: configService.getPythonExecutable(),
       },
     });
 
-    // Create and store an EventEmitter for this run
-    this.runEventEmitters.set(run.id, new EventEmitter());
-
     // Start execution asynchronously and track it
+    // NOTE: no await here since we want to return the run to the api user
     const executionPromise = this._executeScriptAsync(run, task, completeScript);
-    // Track the in-progress execution
-    this.inProgressRuns.set(run.id, { promise: executionPromise });
 
-    // Handle completion/cleanup when the execution finishes
-    executionPromise
-      .then(async (result) => {
-        // On success, ensure run is marked completed (if not already)
-        const updatedRun = await this.findById(run.id);
-        if (updatedRun && updatedRun.status === 'running') {
-          await this.completeRun(run.id, {
-            status: 'completed',
-            exitCode: 0,
-          });
-        }
-      })
-      .catch(async (error) => {
-        // On error, ensure run is marked error (if not already/cancelled)
-        const updatedRun = await this.findById(run.id);
-        if (updatedRun && updatedRun.status === 'running') {
-          await this.completeRun(run.id, {
-            status: 'error',
-            exitCode: -1,
-            errorMessage: error instanceof Error ? error.message : String(error),
-          });
-        }
-      })
-      .finally(() => {
-        // Remove from in-progress tracking and clean up emitter when done
-        this.inProgressRuns.delete(run.id);
-        this.runEventEmitters.delete(run.id);
-      });
+    // Track the in-progress execution
+    this.inProgressRuns.set(run.id, { promise: executionPromise, onComplete });
 
     // Return the run immediately
     return run;
@@ -356,27 +352,11 @@ export class RunService {
     completeScript: string
   ): Promise<any> {
     try {
-      // Get the EventEmitter for this run
-      const runEmitter = this.runEventEmitters.get(run.id);
-
-      if (!runEmitter) {
-        throw new Error(`No event emitter found for run ${run.id}`);
-      }
-
       const workingDirectory = configService.getWorkingDirectory();
       const scriptsDir = configService.getScriptsDirectory();
       await fs.mkdir(scriptsDir, { recursive: true });
 
-      const scriptPath = path.join(
-        scriptsDir,
-        `task-${task.id}-${Date.now()}.py`
-      );
-
-      console.log('[RunService] Writing script to:', scriptPath);
-      await fs.writeFile(scriptPath, completeScript);
-
-      // Update the run with the script path
-      await this.updateRun(run.id, { scriptPath });
+      const scriptPath = run.scriptPath
 
       // Prepare environment variables
       const envVars: Record<string, string> = {
@@ -391,6 +371,12 @@ export class RunService {
       const pythonExecutable = configService.getPythonExecutable();
       const executionTimeout = configService.getExecutionTimeout();
 
+      const stdoutFile = await fs.open(run.stdoutPath, 'a');
+      const stderrFile = await fs.open(run.stderrPath, 'a');
+
+      const stdoutStream = stdoutFile.createWriteStream();
+      const stderrStream = stderrFile.createWriteStream();
+
       return new Promise((resolve, reject) => {
         const controller = new AbortController();
         
@@ -400,6 +386,8 @@ export class RunService {
           inProgress.controller = controller;
         }
 
+        this.runOutputEmitter.emitStatusEvent(run.id, "starting");
+
         const pythonProcess = spawn(pythonExecutable, ['-u', scriptPath], {
           stdio: ['pipe', 'pipe', 'pipe'],
           env: envVars,
@@ -408,19 +396,20 @@ export class RunService {
           signal: controller.signal,
         });
 
-        let stdout = '';
-        let stderr = '';
+        pythonProcess.stderr.pipe(stderrStream);
+
         let stdoutLineBuffer = '';
+        let stderrLineBuffer = '';
+        let inResultPortion = false;
+        let resultLineBuffer = '';
 
         // Handle cancellation
         controller.signal.addEventListener('abort', () => {
           pythonProcess.kill('SIGTERM');
-          reject(new Error('Execution cancelled'));
         });
 
         pythonProcess.stdout.on('data', async data => {
           const output = data.toString();
-          stdout += output;
 
           // Handle partial lines across chunks
           let lines = (stdoutLineBuffer + output).split('\n');
@@ -428,129 +417,107 @@ export class RunService {
           stdoutLineBuffer = lines.pop() ?? '';
 
           for (const line of lines) {
-            if (line.startsWith('VORTEX_STATUS:')) {
-              const statusMessage = line.replace('VORTEX_STATUS:', '');
-              runEmitter.emit('status', {
-                type: 'status',
-                data: { status: 'executing', output: `[STATUS] ${statusMessage}` },
-                timestamp: new Date(),
-              });
+            // we want to filter the result output from the event stream
+            if (line.startsWith('VORTEX_RESULT_START')) {
+              inResultPortion = true;
+            } else if (line.startsWith('VORTEX_RESULT_END')) {
+              inResultPortion = false;
+            } else if (inResultPortion) {
+              resultLineBuffer += line;
             } else {
-              console.log(`[RunService] Output: ${line}`);
-              runEmitter.emit('output', {
-                type: 'output',
-                data: { output: line },
-                timestamp: new Date(),
-              });
+              this.runOutputEmitter.emitStdOutEvent(run.id, line)
+              stdoutStream.write(line + '\n', 'utf-8')
             }
           }
-
-          await this.appendStdout(run.id, output);
         });
 
         pythonProcess.stderr.on('data', async data => {
-          const errorOutput = data.toString();
-          stderr += errorOutput;
+          const output = data.toString()
 
-          // Write to run log file
-          await this.appendStderr(run.id, errorOutput);
-  
-          runEmitter.emit('error', {
-            type: 'error',
-            data: { output: `[ERROR] ${errorOutput}` },
-            timestamp: new Date(),
-          });
+          let lines = (stderrLineBuffer + output).split('\n')
+          stderrLineBuffer = lines.pop() ?? '';
+
+          for (const line of lines) {
+            this.runOutputEmitter.emitStdErrEvent(run.id, line)
+            stderrStream.write(line + '\n', 'utf-8')
+          }
         });
 
         pythonProcess.on('close', async code => {
-            // Emit any remaining buffered partial line as the last line
-            if (stdoutLineBuffer.length > 0) {
-              runEmitter.emit('output', {
-                type: 'output',
-                data: { output: stdoutLineBuffer },
-                timestamp: new Date(),
-              });
-            }
-            runEmitter.emit('completed', {
-              type: 'completed',
-              data: { status: code === 0 ? 'completed' : 'error', exitCode: code },
-              timestamp: new Date(),
-            });
+          // Emit any remaining buffered partial line as the last line
+          if (stdoutLineBuffer.length > 0) {
+            this.runOutputEmitter.emitStdOutEvent(run.id, stdoutLineBuffer);
+          }
+
+          if (stderrLineBuffer.length > 0) {
+            this.runOutputEmitter.emitStdErrEvent(run.id, stderrLineBuffer);
+          }
 
           if (code !== 0) {
             // Complete run with error
-            await this.completeRun(run.id, {
+            let modifiedRun = await this.completeRun(run.id, {
               status: 'error',
               exitCode: code || -1,
-              errorMessage: `Script execution failed: ${stdout}, ${stderr}`,
+              errorMessage: `Script execution failed: ${code}`,
             });
-
-      
-            reject(new Error(`Script execution failed: ${stdout}, ${stderr}`));
+            resolve(modifiedRun)
             return;
           }
 
           try {
-            // Look for VORTEX_RESULT in stdout
-            const resultMatch = stdout.match(
-              /VORTEX_RESULT_START\n([\s\S]*?)\nVORTEX_RESULT_END/
-            );
 
-            if (resultMatch && resultMatch[1]) {
-              const result = JSON.parse(resultMatch[1]);
+            if (resultLineBuffer) {
+              const result = JSON.parse(resultLineBuffer);
               if (result.success) {
                 // Complete run successfully
-                await this.completeRun(run.id, {
+                let modifiedRun = await this.completeRun(run.id, {
                   status: 'completed',
                   exitCode: 0,
+                  result
                 });
-                resolve(result);
+                resolve(modifiedRun);
+                return
               } else {
                 // Complete run with error
-                await this.completeRun(run.id, {
+                let modifiedRun = await this.completeRun(run.id, {
                   status: 'error',
                   exitCode: 1,
                   errorMessage: result.error || 'Script execution failed',
+                  result
                 });
-                reject(new Error(result.error || 'Script execution failed'));
+                resolve(modifiedRun)
+                return
               }
             } else {
               // Complete run successfully
-              await this.completeRun(run.id, {
+              let modifiedRun = await this.completeRun(run.id, {
                 status: 'completed',
                 exitCode: 0,
               });
-              resolve(null);
+              resolve(modifiedRun);
+              return
             }
           } catch (parseError) {
             // Complete run with error
-            await this.completeRun(run.id, {
+            let modifiedRun = await this.completeRun(run.id, {
               status: 'error',
               exitCode: 1,
-              errorMessage: `Failed to parse script output: ${parseError.message}\nOutput: ${stdout}`,
+              errorMessage: `Failed to parse script output: ${parseError.message}\nOutput: ${resultLineBuffer}`,
             });
-            reject(
-              new Error(
-                `Failed to parse script output: ${parseError.message}\nOutput: ${stdout}`
-              )
-            );
+            resolve(modifiedRun)
+            return
           }
         });
 
         pythonProcess.on('error', async error => {
           // Complete run with error
-          await this.completeRun(run.id, {
+          let modifiedRun = await this.completeRun(run.id, {
             status: 'error',
             exitCode: -1,
             errorMessage: `Failed to start Python process: ${error.message}`,
           });
-
-          runEmitter.emit('error', {
-            type: 'error',
-            data: { error: `Failed to start Python process: ${error.message}` },
-            timestamp: new Date(),
-          });
-          reject(new Error(`Failed to start Python process: ${error.message}`));
+          resolve(modifiedRun)
+          return
         });
       });
     } catch (error) {
@@ -561,45 +528,17 @@ export class RunService {
         errorMessage:
           error instanceof Error ? error.message : 'Unknown error occurred',
       });
-      console.log("Throwing error:", error);
       throw error;
     }
   }
 
-  /**
-   * Delete old runs and their log files
-   */
-  async cleanupOldRuns(olderThanDays: number = 30): Promise<number> {
-    const cutoffDate = new Date();
-    cutoffDate.setDate(cutoffDate.getDate() - olderThanDays);
+  // Public methods to access event emitters for external subscriptions
+  getRunEventEmitter(): RunServiceEventEmitter {
+    return this.runEventEmitter;
+  }
 
-    const oldRuns = await this.runRepository
-      .createQueryBuilder('run')
-      .where('run.startTime < :cutoffDate', { cutoffDate: cutoffDate.toISOString() })
-      .andWhere('run.status != :running', { running: 'running' })
-      .getMany();
-
-    let deletedCount = 0;
-
-    for (const run of oldRuns) {
-      try {
-        // Delete log files
-        if (run.stdoutPath) {
-          await fs.unlink(run.stdoutPath).catch(() => {});
-        }
-        if (run.stderrPath) {
-          await fs.unlink(run.stderrPath).catch(() => {});
-        }
-
-        // Delete run record
-        await this.runRepository.delete(run.id);
-        deletedCount++;
-      } catch (error) {
-        console.warn(`Failed to cleanup run ${run.id}:`, error);
-      }
-    }
-
-    return deletedCount;
+  getOutputEventEmitter(): RunOutputEventEmitter {
+    return this.runOutputEmitter;
   }
 }
 

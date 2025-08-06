@@ -1,4 +1,4 @@
-export type TaskEditorTabType = 'details' | 'inputs' | 'script' | 'runs';
+export type TaskEditorTabType = 'details' | 'inputs' | 'script' | 'runs' | 'view';
 
 export interface InputColumnSpec {
   name: string;

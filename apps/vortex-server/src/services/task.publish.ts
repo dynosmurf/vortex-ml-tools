@@ -1,9 +1,25 @@
 import { z } from 'zod';
-import { observable } from '@trpc/server/observable';
 import { publicProcedure } from '../utils/trpc';
 import { getTaskService } from './task.service';
-import { taskEventEmitter } from '../utils/event-emitter';
-import { subscribeToRun } from './run.publish';
+
+// Import the run schema from run.publish
+const runSchema = z.object({
+  id: z.number(),
+  sourceType: z.enum(['task', 'viz']),
+  sourceId: z.number(),
+  status: z.enum(['idle', 'running', 'completed', 'error', 'cancelled']),
+  startTime: z.date(),
+  endTime: z.date().nullable(),
+  exitCode: z.number().nullable(),
+  stdoutPath: z.string().nullable(),
+  stderrPath: z.string().nullable(),
+  scriptPath: z.string().nullable(),
+  errorMessage: z.string().nullable(),
+  metadata: z.record(z.any()).nullable(),
+  result: z.record(z.any()).nullable(),
+  createdAt: z.date(),
+  updatedAt: z.date(),
+});
 
 // tRPC procedures
 
@@ -44,16 +60,17 @@ const inputDatasetDependencySchema = z.object({
 const taskSchema = z.object({
   id: z.number(),
   name: z.string(),
+  type: z.enum(['task', 'viz']),
   description: z.string(),
   script: z.string(),
   tags: z.array(z.string()),
   status: z.enum(['draft', 'executing', 'completed', 'error', 'frozen']),
   error: z.string().nullable(),
-  executionOutput: z.array(z.string()).nullable(),
   version: z.number(),
   frozenFromTaskId: z.number().nullable(),
   inputDatasets: z.array(inputDatasetDependencySchema).nullable(),
   rerunAutomatically: z.boolean(),
+  latestRun: runSchema.nullable(),
   generatedDatasets: z.array(datasetSchema),
   createdAt: z.date(),
   updatedAt: z.date(),
@@ -76,6 +93,7 @@ export const taskServiceTrpc = {
     .input(
       z.object({
         name: z.string().min(1),
+        type: z.enum(['task', 'viz']).default('task'),
         description: z.string(),
         script: z.string().min(1),
         tags: z.array(z.string()).default([]),
@@ -109,6 +127,7 @@ export const taskServiceTrpc = {
       z.object({
         id: z.number(),
         name: z.string().optional(),
+        type: z.enum(['task', 'viz']).optional(),
         description: z.string().optional(),
         script: z.string().optional(),
         tags: z.array(z.string()).default([]),
@@ -157,23 +176,6 @@ export const taskServiceTrpc = {
         runId: run.id,
         message: `Run ${run.id} started for task ${input.id}`,
       };
-    }),
-  // Subscription for real-time run output updates
-  onRunOutput: publicProcedure
-    .input(z.object({ runId: z.number() }))
-    .subscription(({ input }) => {
-      return observable<{
-        type: 'status' | 'output' | 'error' | 'completed';
-        data: any;
-        timestamp: Date;
-      }>(emit => {
-        const unsubscribe = subscribeToRun(input.runId, (event: { type: 'status' | 'output' | 'error' | 'completed'; data: any; timestamp: Date }) => {
-          emit.next(event);
-        });
-        return () => {
-          unsubscribe();
-        };
-      });
     }),
 
   delete: publicProcedure
@@ -229,42 +231,8 @@ export const taskServiceTrpc = {
       return getTaskService().createNewVersion(frozenTask);
     }),
 
-  // Subscription for real-time execution updates
-  onExecutionUpdate: publicProcedure
-    .input(z.object({ taskId: z.number() }))
-    .subscription(({ input }) => {
-      console.log(`🔔 New subscription for dataset task ${input.taskId}`);
-
-      return observable<{
-        type: 'status' | 'output' | 'error' | 'completed';
-        data: {
-          status?: 'executing' | 'completed' | 'error';
-          output?: string;
-          error?: string;
-        };
-        timestamp: Date;
-      }>(emit => {
-        console.log(`📡 Setting up observer for dataset task ${input.taskId}`);
-
-        const unsubscribe = taskEventEmitter.subscribeToTask(
-          input.taskId,
-          event => {
-            console.log(
-              `📨 Emitting event for dataset task ${input.taskId}:`,
-              event.type
-            );
-            emit.next({
-              type: event.type,
-              data: event.data,
-              timestamp: event.timestamp,
-            });
-          }
-        );
-
-        return () => {
-          console.log(`🔕 Unsubscribing from dataset task ${input.taskId}`);
-          unsubscribe();
-        };
-      });
-    }),
+  getVizHtml: publicProcedure
+    .input(z.object({ id: z.number() }))
+    .output(z.string())
+    .query(async ({ input }) => getTaskService().getVizHtml(input.id)),
 };

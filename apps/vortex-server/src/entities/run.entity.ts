@@ -31,7 +31,7 @@ export class Run {
   sourceId!: number;
 
   @Column({ type: 'varchar', length: 50 })
-  status!: 'running' | 'completed' | 'error' | 'cancelled';
+  status!: 'idle' | 'running' | 'completed' | 'error' | 'cancelled';
 
   @Column({ 
     type: 'text',
@@ -50,26 +50,30 @@ export class Run {
   @Column({ type: 'integer', nullable: true })
   exitCode!: number | null;
 
-  @Column({ type: 'text', nullable: true })
-  stdoutPath!: string | null;
+  @Column({ type: 'text' })
+  stdoutPath!: string;
 
-  @Column({ type: 'text', nullable: true })
-  stderrPath!: string | null;
+  @Column({ type: 'text' })
+  stderrPath!: string;
 
-  @Column({ type: 'text', nullable: true })
-  scriptPath!: string | null;
+  @Column({ type: 'text' })
+  scriptPath!: string;
 
   @Column({ type: 'text', nullable: true })
   errorMessage!: string | null;
 
   // Execution metadata
-  @Column({ type: 'json', nullable: true })
+  @Column({ type: 'json', nullable: false, default: "{}" })
   metadata!: {
     pythonVersion?: string;
     workingDirectory?: string;
     environmentVariables?: Record<string, string>;
     commandArguments?: string[];
-  } | null;
+  };
+
+  // Execution result metadata
+  @Column({ type: 'json', nullable: true })
+  result!: any | null;
 
   @Column({ 
     type: 'text',
