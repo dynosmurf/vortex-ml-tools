@@ -280,10 +280,6 @@ export const FlowGraphPage: React.FC = () => {
 
     // Apply layout
     dagre.layout(dagreGraph);
-    console.log('Applying auto layout with Dagre (including version edges):', { 
-      dagreGraph, 
-      totalEdges: edges.length
-    });
 
     // Update node positions based on dagre layout
     const layoutedNodes = nodes.map((node) => {
@@ -307,7 +303,6 @@ export const FlowGraphPage: React.FC = () => {
     // Add task nodes
     tasks.forEach((task) => {
       const nodeId = `task-${task.id}`;
-      console.log(`Creating task node: ${nodeId} (${task.name})`);
       
       nodes.push({
         id: nodeId,
@@ -326,7 +321,6 @@ export const FlowGraphPage: React.FC = () => {
     // Add dataset nodes
     datasets.forEach((dataset) => {
       const nodeId = `dataset-${dataset.id}`;
-      console.log(`Creating dataset node: ${nodeId} (${dataset.name})`);
       
       nodes.push({
         id: nodeId,
@@ -345,7 +339,6 @@ export const FlowGraphPage: React.FC = () => {
     // Add visualization nodes
     visualizations.forEach((visualization) => {
       const nodeId = `visualization-${visualization.id}`;
-      console.log(`Creating visualization node: ${nodeId} (${visualization.name})`);
       
       nodes.push({
         id: nodeId,
@@ -379,40 +372,27 @@ export const FlowGraphPage: React.FC = () => {
       const tasks = allTasks.filter(task => task.type === 'task');
       const visualizations = allTasks.filter(task => task.type === 'viz');
 
-      console.log('Tasks:', tasks);
-      console.log('Datasets:', datasets);
-      console.log('Visualizations:', visualizations);
 
       // Calculate layout
       const { nodes: layoutNodes } = calculateLayout(tasks, datasets, visualizations);
 
-      console.log('All created nodes:', layoutNodes.map(n => ({ id: n.id, type: n.type, label: n.data?.label })));
 
       // Create edges based on relationships
       const relationshipEdges: Edge[] = [];
 
       // Task to dataset relationships (using generatedDatasets)
       tasks.forEach((task: ApiTask) => {
-        console.log(`Checking task ${task.id} (${task.name}):`, {
-          generatedDatasets: task.generatedDatasets,
-          hasGeneratedDatasets: task.generatedDatasets && task.generatedDatasets.length > 0
-        });
         
         if (task.generatedDatasets && task.generatedDatasets.length > 0) {
           task.generatedDatasets.forEach((dataset: { id: number }) => {
             const sourceNodeId = `task-${task.id}`;
             const targetNodeId = `dataset-${dataset.id}`;
             
-            console.log(`Attempting to create edge: ${sourceNodeId} -> ${targetNodeId}`);
-            
             // Check if both nodes exist
             const sourceExists = layoutNodes.some(n => n.id === sourceNodeId);
             const targetExists = layoutNodes.some(n => n.id === targetNodeId);
             
-            console.log(`Node existence check: source (${sourceNodeId}): ${sourceExists}, target (${targetNodeId}): ${targetExists}`);
-            
             if (sourceExists && targetExists) {
-              console.log(`✓ Creating edge: ${sourceNodeId} -> ${targetNodeId}`);
               relationshipEdges.push({
                 id: `task-${task.id}-generates-${dataset.id}`,
                 source: sourceNodeId,
@@ -425,8 +405,6 @@ export const FlowGraphPage: React.FC = () => {
                 },
                 animated: true,
               });
-            } else {
-              console.log(`✗ Skipping edge due to missing nodes: ${sourceNodeId} -> ${targetNodeId}`);
             }
           });
         }
@@ -435,26 +413,17 @@ export const FlowGraphPage: React.FC = () => {
 
       // Dataset to task relationships (datasets used as input by tasks)
       tasks.forEach((task: ApiTask) => {
-        console.log(`Checking task ${task.id} (${task.name}) for input datasets:`, {
-          inputDatasets: task.inputDatasets,
-          hasInputDatasets: task.inputDatasets && task.inputDatasets.length > 0
-        });
         
         if (task.inputDatasets && task.inputDatasets.length > 0) {
           task.inputDatasets.forEach((inputDep) => {
             const sourceNodeId = `dataset-${inputDep.datasetId}`;
             const targetNodeId = `task-${task.id}`;
             
-            console.log(`Attempting to create input edge: ${sourceNodeId} -> ${targetNodeId}`);
-            
             // Check if both nodes exist
             const sourceExists = layoutNodes.some(n => n.id === sourceNodeId);
             const targetExists = layoutNodes.some(n => n.id === targetNodeId);
             
-            console.log(`Input edge node existence check: source (${sourceNodeId}): ${sourceExists}, target (${targetNodeId}): ${targetExists}`);
-            
             if (sourceExists && targetExists) {
-              console.log(`✓ Creating input edge: ${sourceNodeId} -> ${targetNodeId}`);
               relationshipEdges.push({
                 id: `dataset-${inputDep.datasetId}-feeds-${task.id}`,
                 source: sourceNodeId,
@@ -467,8 +436,6 @@ export const FlowGraphPage: React.FC = () => {
                 },
                 animated: true,
               });
-            } else {
-              console.log(`✗ Skipping input edge due to missing nodes: ${sourceNodeId} -> ${targetNodeId}`);
             }
           });
         }
@@ -476,26 +443,17 @@ export const FlowGraphPage: React.FC = () => {
 
       // Dataset to visualization relationships (datasets used as input by visualizations)
       visualizations.forEach((visualization: ApiVisualization) => {
-        console.log(`Checking visualization ${visualization.id} (${visualization.name}) for input datasets:`, {
-          inputDatasets: visualization.inputDatasets,
-          hasInputDatasets: visualization.inputDatasets && visualization.inputDatasets.length > 0
-        });
         
         if (visualization.inputDatasets && visualization.inputDatasets.length > 0) {
           visualization.inputDatasets.forEach((inputDep) => {
             const sourceNodeId = `dataset-${inputDep.datasetId}`;
             const targetNodeId = `visualization-${visualization.id}`;
             
-            console.log(`Attempting to create visualization input edge: ${sourceNodeId} -> ${targetNodeId}`);
-            
             // Check if both nodes exist
             const sourceExists = layoutNodes.some(n => n.id === sourceNodeId);
             const targetExists = layoutNodes.some(n => n.id === targetNodeId);
             
-            console.log(`Visualization edge node existence check: source (${sourceNodeId}): ${sourceExists}, target (${targetNodeId}): ${targetExists}`);
-            
             if (sourceExists && targetExists) {
-              console.log(`✓ Creating visualization input edge: ${sourceNodeId} -> ${targetNodeId}`);
               relationshipEdges.push({
                 id: `dataset-${inputDep.datasetId}-feeds-viz-${visualization.id}`,
                 source: sourceNodeId,
@@ -508,8 +466,6 @@ export const FlowGraphPage: React.FC = () => {
                 },
                 animated: true,
               });
-            } else {
-              console.log(`✗ Skipping visualization input edge due to missing nodes: ${sourceNodeId} -> ${targetNodeId}`);
             }
           });
         }
@@ -538,8 +494,6 @@ export const FlowGraphPage: React.FC = () => {
             return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
           });
 
-          console.log(`Creating version connections for task "${taskName}":`, sortedVersions.map(t => ({ id: t.id, version: t.version })));
-
           // Connect adjacent versions
           for (let i = 0; i < sortedVersions.length - 1; i++) {
             const currentTask = sortedVersions[i];
@@ -553,7 +507,6 @@ export const FlowGraphPage: React.FC = () => {
             const targetExists = layoutNodes.some(n => n.id === targetNodeId);
             
             if (sourceExists && targetExists) {
-              console.log(`✓ Creating version edge: ${sourceNodeId} -> ${targetNodeId}`);
               relationshipEdges.push({
                 id: `task-version-${currentTask.id}-to-${nextTask.id}`,
                 source: sourceNodeId,
@@ -584,62 +537,8 @@ export const FlowGraphPage: React.FC = () => {
         datasetsByName.get(dataset.name)!.push(dataset);
       });
 
-      /*
-      // Create version edges for each dataset group
-      datasetsByName.forEach((datasetVersions, datasetName) => {
-        if (datasetVersions.length > 1) {
-          // Sort by version or creation date
-          const sortedVersions = datasetVersions.sort((a, b) => {
-            if (a.version && b.version) {
-              return a.version - b.version;
-            }
-            return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
-          });
-
-          console.log(`Creating version connections for dataset "${datasetName}":`, sortedVersions.map(d => ({ id: d.id, version: d.version })));
-
-          // Connect adjacent versions
-          for (let i = 0; i < sortedVersions.length - 1; i++) {
-            const currentDataset = sortedVersions[i];
-            const nextDataset = sortedVersions[i + 1];
-            
-            const sourceNodeId = `dataset-${currentDataset.id}`;
-            const targetNodeId = `dataset-${nextDataset.id}`;
-            
-            // Check if both nodes exist
-            const sourceExists = layoutNodes.some(n => n.id === sourceNodeId);
-            const targetExists = layoutNodes.some(n => n.id === targetNodeId);
-            
-            if (sourceExists && targetExists) {
-              console.log(`✓ Creating dataset version edge: ${sourceNodeId} -> ${targetNodeId}`);
-              relationshipEdges.push({
-                id: `dataset-version-${currentDataset.id}-to-${nextDataset.id}`,
-                source: sourceNodeId,
-                target: targetNodeId,
-                sourceHandle: 'right',
-                targetHandle: 'left',
-                type: 'default',
-                style: { 
-                  stroke: '#ec4899', 
-                  strokeWidth: 3,
-                  strokeDasharray: '6,3'
-                },
-                animated: false,
-              });
-            }
-          }
-        }
-      });
-      */
-
-      console.log('Layout nodes:', layoutNodes);
-      console.log('Relationship edges:', relationshipEdges);
-
       // Apply auto layout to both nodes and edges
       const { nodes: autoLayoutedNodes, edges: autoLayoutedEdges } = applyAutoLayout(layoutNodes, relationshipEdges);
-
-      console.log('Auto-layouted nodes:', autoLayoutedNodes);
-      console.log('Auto-layouted edges:', autoLayoutedEdges);
 
       // Set nodes and edges with auto layout applied
       setNodes(autoLayoutedNodes);
@@ -671,9 +570,6 @@ export const FlowGraphPage: React.FC = () => {
       </div>
     );
   }
-
-  console.log('Final nodes:', nodes);
-  console.log('Final edges:', edges);
 
   return (
     <div className="h-full w-full">

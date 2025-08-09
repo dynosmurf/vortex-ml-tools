@@ -1,9 +1,8 @@
-import { In, Not, DataSource } from 'typeorm';
+import { Not, DataSource } from 'typeorm';
 import { AppDataSource } from '../data-source';
 import { Task, InputDatasetDependency } from '../entities/task.entity';
 import { Dataset } from '../entities/dataset.entity';
 import { Run } from '../entities/run.entity';
-
 import { configService } from './config.service';
 import { getRunService } from './run.service';
 import { buildCompleteTaskScript } from './task.templates';
@@ -44,13 +43,11 @@ import { TaskServiceEventEmitter } from './task.events';
  */
 
 
-
 export class TaskService {
   private dataSource: DataSource;
   private taskEventEmitter: TaskServiceEventEmitter;
 
   constructor(dataSource?: DataSource) {
-    console.log('[TaskService] Initializing TaskService', dataSource);
     this.dataSource = dataSource || AppDataSource;
     this.taskEventEmitter = new TaskServiceEventEmitter();
   }
@@ -109,7 +106,6 @@ export class TaskService {
   }
 
   async listAll(): Promise<Task[]> {
-    console.log(`[TaskService] Finding all dataset tasks`);
 
     const tasks = await this.taskRepository.find({
       order: { createdAt: 'DESC' },
@@ -154,7 +150,6 @@ export class TaskService {
   }
 
   async findById(id: number): Promise<Task | null> {
-    console.log(`[TaskService] Finding dataset task by id: ${id}`);
 
     const task = await this.taskRepository.findOne({
       where: { id },
@@ -231,7 +226,6 @@ export class TaskService {
     inputDatasets?: InputDatasetDependency[];
     rerunAutomatically?: boolean;
   }): Promise<Task> {
-    console.log(`[TaskService] Creating new task: ${data.name}`);
 
     const now = new Date();
 
@@ -278,7 +272,6 @@ export class TaskService {
       rerunAutomatically: boolean;
     }>
   ): Promise<Task> {
-    console.log(`[TaskService] Updating dataset task ${id}`);
 
     await this.validateNameProvided(taskData);
 
@@ -304,7 +297,6 @@ export class TaskService {
     // Check if task has any generatedDatasets
     await this.joinGeneratedDatasets(task)
 
-    console.log("????", task);
 
     const prev_versions = await this.taskRepository.find({
       where: { name: task.name },
@@ -344,22 +336,12 @@ export class TaskService {
       }
     }
 
-    // if the task is not frozen and has no generated datasets we can perform the update
-
-    // if the new name is unique we should update this task and all previous versions
-    // TODO: Not sure if this is the correct behavior
-    // Updating name should update name of all previous versions of this task.
-
-    console.log(
-      `[TaskService] Updating name of ${prev_versions.length} previous versions of task ${id}`
-    );
 
     // handle previous versions name update
     if (taskData.name.trim() !== task.name.trim()) {
       for (const prev_version of prev_versions) {
         prev_version.name = taskData.name;
         let modifiedNameTask = await this.taskRepository.save(prev_version);
-        console.log("[TaskService] Updated previous version name:", modifiedNameTask.version);
         this.taskEventEmitter.emitUpdateEvent(modifiedNameTask);
       }
     }
@@ -416,10 +398,6 @@ export class TaskService {
   }
 
   async createNewVersion(frozenTask: Task, updateData: Partial<Task>): Promise<Task> {
-    console.log(
-      `[TaskService] Creating new version from frozen task ${frozenTask.id}`
-    );
-
     if (frozenTask.status != 'frozen') {
       throw new Error(
         `Attempted to create new version of unfrozen task id:${frozenTask.id}`
@@ -459,7 +437,6 @@ export class TaskService {
   }
 
   async delete(id: number): Promise<void> {
-    console.log(`[TaskService] Deleting dataset task ${id}`);
 
     const task = await this.findById(id);
     if (!task) {
@@ -480,67 +457,8 @@ export class TaskService {
     this.taskEventEmitter.emitDeleteEvent(task)
   }
 
-  /**
-   * Freeze tasks that have datasets being used as dependencies by other tasks
-   */
-  async freezeTasksWithDependencies(
-    inputDatasets: { datasetId: number; version?: number }[]
-  ): Promise<void> {
-    console.log(
-      '[TaskService] Checking for tasks to freeze based on dataset dependencies'
-    );
-
-    if (!inputDatasets || inputDatasets.length === 0) {
-      return;
-    }
-
-    // Get the dataset IDs we're depending on
-    const datasetIds = inputDatasets
-      .map(input => input.datasetId)
-      .filter(id => id > 0);
-
-    if (datasetIds.length === 0) {
-      return;
-    }
-
-    // Find the source task IDs for these datasets
-    const datasetRepository = this.datasetRepository;
-    const datasets = await datasetRepository.find({
-      where: { id: In(datasetIds) },
-      select: ['id', 'sourceTaskId'],
-    });
-
-    const sourceTaskIds = [...new Set(datasets.map(d => d.sourceTaskId))];
-
-    if (sourceTaskIds.length === 0) {
-      return;
-    }
-
-    // Find tasks that are completed but not yet frozen
-    const tasksToFreeze = await this.taskRepository.find({
-      where: {
-        id: In(sourceTaskIds),
-        status: 'completed',
-      },
-    });
-
-    // Freeze these tasks since they now have dependencies
-    for (const task of tasksToFreeze) {
-      await this.taskRepository.update(task.id, { status: 'frozen' });
-      console.log(
-        `[TaskService] Froze task ${task.id} ("${task.name}") - datasets now have dependencies`
-      );
-    }
-
-    if (tasksToFreeze.length > 0) {
-      console.log(
-        `[TaskService] Froze ${tasksToFreeze.length} task(s) due to new dependencies`
-      );
-    }
-  }
 
   async execute(id: number): Promise<Run> {
-    console.log(`[TaskService] Executing dataset task ${id}`);
 
     const task = await this.findById(id);
     if (!task) {
@@ -609,11 +527,6 @@ export class TaskService {
     const handleRunFinish = async (run: Run) => {
       const { status, errorMessage, result } = run;
 
-      console.log(
-        `[TaskService] Run finished for task ${task.id} with status: ${status}`
-      );
-
-
       if ( status === 'error' || status === 'cancelled') {
         let modifiedTask = await this.updateStatus(task.id, 'error')
         this.taskEventEmitter.emitUpdateEvent(modifiedTask);
@@ -625,10 +538,8 @@ export class TaskService {
 
       if (status === 'completed' && result) {
         try {
-          console.log(`[TaskService] Creating datasets from result for task ${task.id}, result:`, JSON.stringify(result, null, 2));
           // Create datasets from the result
           await this.createDatasetsFromResult(task, result);
-          console.log(`[TaskService] Task ${task.id} completed successfully`);
         } catch (error) {
           console.error(
             `[TaskService] Error processing execution result for task ${task.id}:`,
@@ -639,9 +550,6 @@ export class TaskService {
         console.error(
           `[TaskService] Task ${task.id} execution failed: ${errorMessage}`
         );
-      } else if (status === 'cancelled') {
-        // Handle cancellation - keep status as executing or set to draft
-        console.log(`[TaskService] Task ${task.id} execution was cancelled`);
       }
     };
 
@@ -655,9 +563,6 @@ export class TaskService {
     const modifiedTask = await this.updateStatus(task.id, 'executing');
     this.taskEventEmitter.emitUpdateEvent(modifiedTask);
 
-    console.log(
-      `[TaskService] Started execution for task ${id}, run ID: ${run.id}`
-    );
     return run;
   }
 
@@ -683,9 +588,6 @@ export class TaskService {
 
         // If the number of outputs changed, definitely different
         if (allExistingDatasets.length !== newResult.outputs.length) {
-          console.log(
-            `[TaskService] Output count changed: ${allExistingDatasets.length} -> ${newResult.outputs.length}`
-          );
           return true;
         }
 
@@ -695,9 +597,6 @@ export class TaskService {
           const existingDataset = allExistingDatasets[i];
 
           if (!existingDataset) {
-            console.log(
-              `[TaskService] Missing existing dataset for output ${i + 1}`
-            );
             return true;
           }
 
@@ -707,18 +606,12 @@ export class TaskService {
             existingDataset.format !== newOutput.format ||
             existingDataset.fileSize !== newOutput.fileSize
           ) {
-            console.log(
-              `[TaskService] Dataset ${i + 1} (${newOutput.name}) has changed`
-            );
             return true;
           }
 
           const existingTags = [...(existingDataset.tags || [])].sort();
           const newTags = [...(newOutput.tags || [])].sort();
           if (JSON.stringify(existingTags) !== JSON.stringify(newTags)) {
-            console.log(
-              `[TaskService] Dataset ${i + 1} (${newOutput.name}) tags changed`
-            );
             return true;
           }
 
@@ -726,16 +619,10 @@ export class TaskService {
             JSON.stringify(existingDataset.schema) !==
             JSON.stringify(newOutput.schema)
           ) {
-            console.log(
-              `[TaskService] Dataset ${i + 1} (${newOutput.name}) schema changed`
-            );
             return true;
           }
         }
 
-        console.log(
-          `[TaskService] All ${newResult.outputs.length} outputs are identical to existing datasets`
-        );
         return false;
       } else {
         // Single output comparison (fallback for backward compatibility)
@@ -781,7 +668,6 @@ export class TaskService {
     task: Task,
     result: any
   ): Promise<Dataset[]> {
-    console.log(`[TaskService] createDatasetsFromResult called for task ${task.id}`);
     
     const datasets: Dataset[] = [];
     let datasetVersion = 1;
@@ -802,15 +688,11 @@ export class TaskService {
       );
 
       if (resultsAreDifferent) {
-        console.log(
-          `[TaskService] Re-execution produced different results, creating new version`
-        );
+        
         datasetVersion = latestDataset.version + 1;
         previousDatasetId = latestDataset.id;
       } else {
-        console.log(
-          `[TaskService] Re-execution produced identical results, returning existing datasets`
-        );
+        
         return existingDatasets.filter(
           d => d.version === latestDataset.version
         );
@@ -820,15 +702,9 @@ export class TaskService {
     // Check if we have multiple outputs
     if (result.outputCount && result.outputs && result.outputs.length > 0) {
       // Create multiple datasets
-      console.log(
-        `[TaskService] Creating ${result.outputs.length} datasets from task outputs`
-      );
 
       for (let i = 0; i < result.outputs.length; i++) {
         const output = result.outputs[i];
-        console.log(
-          `[TaskService] Creating dataset ${i + 1}/${result.outputs.length}: ${output.name}`
-        );
 
         // Validate required fields
         if (!output.name || output.name.trim() === '') {
@@ -857,9 +733,6 @@ export class TaskService {
             previousDatasetId: previousDatasetId,
           });
 
-          console.log(
-            `[TaskService] Successfully created dataset ${dataset.id} (${output.name})`
-          );
           datasets.push(dataset);
         } catch (saveError) {
           console.error(
@@ -891,15 +764,10 @@ export class TaskService {
       datasets.push(dataset);
     }
 
-    console.log(
-      `[TaskService] Task ${task.id} completed, ${datasets.length} dataset(s) created`
-    );
-
     return datasets;
   }
 
   async getVizHtml(id: number): Promise<string> {
-    console.log(`[TaskService] Getting visualization HTML for task ${id}`);
 
     const task = await this.findById(id);
     if (!task) {
@@ -934,7 +802,6 @@ export class TaskService {
       const fs = await import('fs/promises');
       const htmlContent = await fs.readFile(latestRun.result.htmlFilePath, 'utf-8');
 
-      console.log(`[TaskService] Successfully loaded HTML content for task ${id}, length: ${htmlContent.length}`);
       return htmlContent;
     } catch (error) {
       console.error(

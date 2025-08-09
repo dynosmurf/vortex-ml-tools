@@ -44,17 +44,14 @@ export const TaskScriptForm: React.FC<TaskScriptFormProps> = ({
       // The run id passed from the parent is the runId of a currently executing run
       if (task && !runId) {
         setLoadingHistoricalOutput(true)
-        console.log("Loading historical output for task:", task.id);
         const lastRun = await trpc.runService.getLatestRun.query({
           sourceType: 'task',
           sourceId: task.id,
         });
         if (lastRun && ['completed', 'error', 'cancelled'].includes(lastRun.status)) {
-          console.log("Found last run for task:", lastRun.id);
           const runOutput = await trpc.runService.getRunOutput.query({
             runId: lastRun.id
           })
-          console.log("Loaded historical output for run:", runOutput);
           if (!runOutput) {
             throw new Error(`No run found for provided run id: ${lastRun.id}`)
           }
@@ -81,15 +78,10 @@ export const TaskScriptForm: React.FC<TaskScriptFormProps> = ({
         { runId },
         {
           onData: (data) => {
-            console.log('📡 Received run event:', data);
             
             // Handle different event types
             switch (data.type) {
               case 'status':
-                // Handle output status events (starting/stopping)
-                if (data.eventType === 'run.output.status') {
-                  console.log('Status update:', data.data.status);
-                }
                 break;
                 
               case 'output':
@@ -105,12 +97,10 @@ export const TaskScriptForm: React.FC<TaskScriptFormProps> = ({
                 // Handle run lifecycle events
                 if (data.eventType === 'run.execution_start') {
                   setRealtimeStatus('executing');
-                  console.log('🚀 Run execution started');
                 } else if (data.eventType === 'run.execution_finish') {
                   const run = data.data.run;
                   if (run) {
                     setRealtimeStatus(run.status);
-                    console.log('🏁 Run execution finished with status:', run.status);
                     
                     // Notify parent of task status change
                     if (statusChangeRef.current && task) {
@@ -179,7 +169,6 @@ export const TaskScriptForm: React.FC<TaskScriptFormProps> = ({
   }, [realtimeOutput]);
 
   const output = runId ? realtimeOutput : historicalOutput
-  console.log("Output info:", { runId, realtimeOutputLength: realtimeOutput.length, historicalOutputLength: historicalOutput.length, taskStatus: task?.status })
 
   const getStatusColor = (status: string) => {
     switch (status) {

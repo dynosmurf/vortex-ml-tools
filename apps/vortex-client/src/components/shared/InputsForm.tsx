@@ -64,12 +64,6 @@ export const InputsForm: React.FC<InputsFormProps> = ({
           return d.sourceTaskId !== currentTaskId;
         });
         
-        // Log if datasets were filtered for debugging
-        if (currentTaskId && datasets.length > filteredDatasets.length) {
-          const filteredCount = datasets.length - filteredDatasets.length;
-          console.log(`Filtered out ${filteredCount} dataset(s) created by current task to prevent recursive dependencies`);
-        }
-        
         setAvailableDatasets(filteredDatasets.map(d => ({
           id: d.id,
           name: d.name,

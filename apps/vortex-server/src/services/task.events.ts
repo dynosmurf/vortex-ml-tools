@@ -34,10 +34,6 @@ export interface TaskServiceEventMap {
   "task.execution": DomainEvent<TaskExecutionPayload>;
 }
 
-// Convenience type for the task service event emitter
-export type TaskEventEmitter = TypedEventEmitter<TaskServiceEventMap>;
-
-// Convenience class for the task service event emitter
 export class TaskServiceEventEmitter extends TypedEventEmitter<TaskServiceEventMap> {
 
   public async emitCreateEvent(task: Task) {

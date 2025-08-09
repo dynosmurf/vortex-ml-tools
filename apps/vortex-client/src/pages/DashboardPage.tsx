@@ -64,7 +64,7 @@ export function DashboardPage() {
         </div>
 
         <div className="mt-12 text-center">
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 inline-block">
+          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 inline-block w-[600px] flex flex-col items-center px-10">
             <h3 className="text-lg font-semibold text-gray-900 mb-2">
               Quick Start
             </h3>
@@ -77,12 +77,6 @@ export function DashboardPage() {
                 className="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 transition-colors"
               >
                 Create First Task
-              </Link>
-              <Link
-                to="/flow-graph"
-                className="bg-gray-600 text-white px-4 py-2 rounded-md hover:bg-gray-700 transition-colors"
-              >
-                View Flow Graph
               </Link>
             </div>
           </div>

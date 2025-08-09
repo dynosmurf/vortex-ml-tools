@@ -120,7 +120,6 @@ describe('TaskService Integration Tests', () => {
       // Should be ordered by createdAt DESC (newest first)
       // With millisecond precision, we should get reliable ordering
 
-      console.log('Tasks:', tasks);
 
       // With millisecond precision, task2 should always be newer than task1
       expect(tasks[0].id).toBe(task2.id);
@@ -300,9 +299,6 @@ describe('TaskService Integration Tests', () => {
       // Verify the user script is properly indented (inside try block)
       expect(completeScript).toContain('    print("test")');
       
-      console.log('=== COMPLETE SCRIPT ===');
-      console.log(completeScript);
-      console.log('=== END SCRIPT ===');
     });
 
     it('should handle multi-line user scripts correctly', async () => {

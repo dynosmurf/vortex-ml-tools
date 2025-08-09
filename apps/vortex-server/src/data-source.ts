@@ -32,7 +32,7 @@ export const initializeDataSource = async (): Promise<void> => {
 
     // Initialize the database connection
     await AppDataSource.initialize();
-    console.log(`💾 Database initialized: ${databasePath}`);
+    console.log(`[INFO] Database initialized: ${databasePath}`);
   } catch (error) {
     console.error('❌ Failed to initialize database:', error);
     throw error;

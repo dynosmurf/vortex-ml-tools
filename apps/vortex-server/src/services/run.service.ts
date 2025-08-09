@@ -39,7 +39,6 @@ export class RunService {
     sourceType: 'task' | 'viz';
     sourceId: number;
     scriptPath: string;
-    taskVersion?: number;
     metadata?: {
       pythonVersion?: string;
       workingDirectory?: string;
@@ -63,7 +62,6 @@ export class RunService {
     const runData = {
       sourceType: data.sourceType,
       sourceId: data.sourceId,
-      taskVersion: data.taskVersion || null,
       status: 'idle' as const,
       startTime: now,
       endTime: null,
@@ -97,7 +95,6 @@ export class RunService {
     }
   ): Promise<Run> {
 
-    console.log('Completing run with ID:', runId, 'Data:', data);
 
     const now = new Date();
 
@@ -177,26 +174,24 @@ export class RunService {
   /**
    * Find runs for all versions of a task by task name
    */
-  async findByTaskName(taskName: string): Promise<Run[]> {
-    // Get all task IDs for this task name
-    const taskRepository = this.dataSource.getRepository(Task);
-    const tasks = await taskRepository.find({
-      where: { name: taskName },
-      select: ['id']
-    });
-    
-    if (tasks.length === 0) {
-      return [];
-    }
-    
-    const taskIds = tasks.map(task => task.id);
-    
-    return await this.runRepository
+  async findByTaskName(taskName: string): Promise<Array<Run & { taskVersion: number }>> {
+    const query = this.runRepository
       .createQueryBuilder('run')
+      .leftJoin(Task, 'task', 'task.id = run.sourceId')
       .where('run.sourceType = :sourceType', { sourceType: 'task' })
-      .andWhere('run.sourceId IN (:...taskIds)', { taskIds })
+      .andWhere('task.name = :taskName', { taskName })
       .orderBy('run.startTime', 'DESC')
-      .getMany();
+      .select([
+        'run.*',
+        'task.version as taskVersion'
+      ]);
+
+    const results = await query.getRawMany();
+    const runs = this.runRepository.create(results);
+    
+    return runs.map((run, i) => {
+      return Object.assign(run, { taskVersion: results[i].taskVersion });
+    }) as Array<Run & { taskVersion: number }>;
   }
 
   /**
@@ -287,7 +282,7 @@ export class RunService {
           cancelledCount++;
         }
       } catch {
-        console.log("Attempted to cancel run but failed runId: ${runId}")
+        console.error("Attempted to cancel run but failed runId: ${runId}")
       }
     }
 
@@ -347,14 +342,12 @@ export class RunService {
 
     await fs.mkdir(scriptsDir, { recursive: true });
 
-    console.log('[RunService] Writing script to:', scriptPath);
     await fs.writeFile(scriptPath, completeScript);
 
     const run = await this.createRun({
       sourceType: 'task',
       sourceId: task.id,
       scriptPath,
-      taskVersion: task.version,
       metadata: {
         workingDirectory: configService.getWorkingDirectory(),
         pythonVersion: configService.getPythonExecutable(),
@@ -571,7 +564,13 @@ export class RunService {
   }
 }
 
+
 let runServiceInstance: RunService | null = null;
+
+/**
+ * Get the singleton instance of RunService
+ * Creates a new instance if it doesn't exist
+ */
 export function getRunService(): RunService {
   if (!runServiceInstance) {
     runServiceInstance = new RunService();

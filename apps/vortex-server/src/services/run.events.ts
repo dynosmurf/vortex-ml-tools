@@ -37,7 +37,6 @@ export interface RunServiceEventMap {
   "run.execution_finish": DomainEvent<RunExecutionFinishPayload>;
 }
 
-// Convenience class for the run service event emitter
 export class RunServiceEventEmitter extends TypedEventEmitter<RunServiceEventMap> {
 
   public async emitCreateEvent(run: Run) {

@@ -54,17 +54,17 @@ class ConfigurationService {
       this.configDirectory = path.dirname(configPath);
       this.config = config;
 
-      console.log(`📋 Loaded Vortex configuration from: ${configPath}`);
-      console.log(`🐍 Python executable: ${config.python.executable}`);
+      console.log(`[INFO] Loaded Vortex configuration from: ${configPath}`);
+      console.log(`[INFO] Python executable: ${config.python.executable}`);
       console.log(
-        `📦 Project: ${config.project.name} v${config.project.version}`
+        `[INFO] Project: ${config.project.name} v${config.project.version}`
       );
-      console.log(`💾 Datasets storage: ${this.getDatasetsDirectory()}`);
+      console.log(`[INFO] Datasets storage: ${this.getDatasetsDirectory()}`);
       console.log(
-        `📊 Allowed formats: ${config.datasets.allowedFormats.join(', ')}`
+        `[INFO] Allowed formats: ${config.datasets.allowedFormats.join(', ')}`
       );
-      console.log(`📏 Max file size: ${config.datasets.maxFileSize}`);
-      console.log(`🗂️ Vortex output directory: ${this.getVortexOutputDirectory()}`);
+      console.log(`[INFO] Max file size: ${config.datasets.maxFileSize}`);
+      console.log(`[INFO] Vortex output directory: ${this.getVortexOutputDirectory()}`);
 
       return config;
     } catch (error) {
@@ -188,7 +188,7 @@ class ConfigurationService {
       await mkdir(directory, { recursive: true });
     }
     
-    console.log(`📁 Vortex output directories initialized`);
+    console.log(`[INFO] Vortex output directories initialized`);
   }
 
   /**
@@ -206,11 +206,11 @@ class ConfigurationService {
     try {
       // Try to create the symlink
       await symlink(sourceUtilsPath, symlinkPath);
-      console.log(`🔗 Created vortex utilities symlink: ${symlinkPath} -> ${sourceUtilsPath}`);
+      console.log(`[INFO] Created vortex utilities symlink: ${symlinkPath} -> ${sourceUtilsPath}`);
     } catch (error: any) {
       // If symlink already exists, that's fine
       if (error.code === 'EEXIST') {
-        console.log(`🔗 Vortex utilities symlink already exists: ${symlinkPath}`);
+        console.log(`[INFO] Vortex utilities symlink already exists: ${symlinkPath}`);
         return;
       }
       
@@ -231,7 +231,7 @@ class ConfigurationService {
       return false;
     }
 
-    console.log(`✅ Python executable validated: ${pythonPath}`);
+    console.log(`[INFO] Python executable validated: ${pythonPath}`);
     return true;
   }
 

@@ -2,7 +2,6 @@ import { z } from 'zod';
 import { publicProcedure } from '../utils/trpc';
 import { getDatasetService } from './dataset.service';
 
-// tRPC procedures
 export const datasetServiceTrpc = {
   list: publicProcedure
     .output(

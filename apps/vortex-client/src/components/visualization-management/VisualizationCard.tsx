@@ -1,5 +1,5 @@
 import React from 'react';
-import { Visualization } from './types';
+import { Visualization } from '../../types/shared';
 
 interface VisualizationCardProps {
   visualization: Visualization;

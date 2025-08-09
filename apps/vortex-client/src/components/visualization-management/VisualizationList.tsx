@@ -1,6 +1,6 @@
 import React from 'react';
 import VisualizationCard from './VisualizationCard';
-import { Visualization } from './types';
+import { Visualization } from '../../types/shared';
 
 export interface VisualizationListProps {
   visualizations: Visualization[];

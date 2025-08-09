@@ -2,6 +2,11 @@ import path from 'path';
 import { Task } from '../entities/task.entity';
 import { configService } from './config.service';
 
+/**
+ * Define the header and footer that wrap user defined scripts 
+ * for visualization tasks. 
+ */
+
 function buildScriptHeader(
   task: Task,
   inputDatasets: any[],

@@ -11,16 +11,16 @@ export const t = initTRPC.context<Context>().create({
   errorFormatter({ shape, error }) {
     // Log all server errors to console
     if (error.code === 'INTERNAL_SERVER_ERROR') {
-      console.error('🔥 TRPC Internal Server Error:');
-      console.error('📍 Code:', error.code);
-      console.error('📝 Message:', error.message);
-      console.error('🔍 Stack:', error.cause?.stack || error.stack);
-      console.error('📊 Shape:', JSON.stringify(shape, null, 2));
+      console.error('[ERROR] TRPC Internal Server Error:');
+      console.error('    code:', error.code);
+      console.error('    message:', error.message);
+      console.error('    stack:', error.cause?.stack || error.stack);
+      console.error('    shape:', JSON.stringify(shape, null, 2));
     } else if (error.code !== 'BAD_REQUEST' && error.code !== 'UNAUTHORIZED') {
       // Log other non-client errors
-      console.error(`🚨 TRPC Error (${error.code}):`, error.message);
+      console.error(`[ERROR] TRPC Error (${error.code}):`, error.message);
       if (error.cause?.stack || error.stack) {
-        console.error('🔍 Stack:', error.cause?.stack || error.stack);
+        console.error('    stack:', error.cause?.stack || error.stack);
       }
     }
 

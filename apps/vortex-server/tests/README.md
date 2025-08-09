@@ -84,5 +84,3 @@ The test setup provides these utilities:
 
 - Tests run with a 30-second timeout to accommodate database operations
 - The test environment uses mocked Python execution paths
-- Real Python script execution should be mocked in tests (not implemented yet)
-- Database schema is automatically synchronized with entity definitions

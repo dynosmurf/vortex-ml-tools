@@ -2,13 +2,14 @@ import React, { useState, useEffect } from 'react';
 import { trpc } from '../../api';
 import { MainContainer } from '../common/layout/MainContainer';
 import { MainContent } from '../common/layout/MainContent';
-import { DatasetList, Dataset } from './DatasetList';
+import { DatasetList } from './DatasetList';
 import { DatasetPreviewTabs } from './dataset-preview/DatasetPreviewTabs';
 import { DatasetPreviewTab } from './dataset-preview/DatasetPreviewTab';
 import { DatasetSchemaTab } from './dataset-preview/DatasetSchemaTab';
 import { LeftSidebar } from '../common/layout/LeftSidebar';
 import { LeftSidebarHeader } from '../common/layout/LeftSidebarHeader';
 import { LeftSidebarContent } from '../common/layout/LeftSidebarContent';
+import { Dataset } from '../../types/shared';
 
 export const DatasetPage: React.FC = () => {
   const [datasets, setDatasets] = useState<Dataset[]>([]);
@@ -75,11 +76,8 @@ export const DatasetPage: React.FC = () => {
         lines: 10, // Load top 10 rows as requested
       });
 
-      console.log('Raw preview data received:', data);
-
       // Process the raw data based on format
       const processedData = processPreviewData(data);
-      console.log('Processed preview data:', processedData);
 
       setPreviewData(processedData);
     } catch (error) {

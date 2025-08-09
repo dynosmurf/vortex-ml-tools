@@ -20,15 +20,15 @@ const configPath = process.env.VORTEX_CONFIG_PATH;
 
 if (!configPath) {
   console.error('❌ VORTEX_CONFIG_PATH environment variable is required');
-  console.error('📝 Please set VORTEX_CONFIG_PATH to the absolute path of your vortex-ml.conf.json file');
-  console.error('💡 Example: VORTEX_CONFIG_PATH=/path/to/your/project/vortex-ml.conf.json');
+  console.error('❌ Please set VORTEX_CONFIG_PATH to the absolute path of your vortex-ml.conf.json file');
+  console.error('❌ Example: VORTEX_CONFIG_PATH=/path/to/your/project/vortex-ml.conf.json');
   process.exit(1);
 }
 
 // Validate that the configuration file exists
 if (!fs.existsSync(configPath)) {
   console.error(`❌ Configuration file not found: ${configPath}`);
-  console.error('📝 Please ensure the VORTEX_CONFIG_PATH points to a valid vortex-ml.conf.json file');
+  console.error('❌ Please ensure the VORTEX_CONFIG_PATH points to a valid vortex-ml.conf.json file');
   process.exit(1);
 }
 
@@ -36,9 +36,9 @@ if (!fs.existsSync(configPath)) {
 async function initializeServer() {
   try {
     const config = await initializeConfig(configPath);
-    console.log(`🔧 Configuration loaded: ${config.project.name}`);
+    console.log(`[INFO] Configuration loaded: ${config.project.name}`);
     console.log(
-      `🐍 Python environment: ${config.environment.type} at ${config.environment.path}`
+      `[INFO] Python environment: ${config.environment.type} at ${config.environment.path}`
     );
     
     // Initialize the database after configuration is loaded
@@ -66,23 +66,23 @@ const handler = applyWSSHandler({
   router: appRouter,
   createContext,
   onError: ({ error, path, type }) => {
-    console.error(`🚨 WebSocket tRPC error on ${type} ${path}:`);
-    console.error('📝 Error:', error.message);
-    console.error('🔍 Stack:', error.stack);
+    console.error(`❌ WebSocket tRPC error on ${type} ${path}:`);
+    console.error('❌ Error:', error.message);
+    console.error('❌ Stack:', error.stack);
   },
 });
 
 // Handle WebSocket server events
 wss.on('connection', (ws) => {
-  console.log(`➕ WebSocket connection established (${wss.clients.size} total)`);
+  console.log(`[INFO] WebSocket connection established (${wss.clients.size} total)`);
   
   ws.on('close', () => {
-    console.log(`➖ WebSocket connection closed (${wss.clients.size} total)`);
+    console.log(`[INFO] WebSocket connection closed (${wss.clients.size} total)`);
   });
 });
 
 process.on('SIGTERM', () => {
-  console.log('SIGTERM received');
+  console.log('[INFO] SIGTERM received');
   handler.broadcastReconnectNotification();
   wss.close();
   server.close();
@@ -91,9 +91,8 @@ process.on('SIGTERM', () => {
 // Initialize and start server
 initializeServer().then(() => {
   server.listen(PORT, HOST, () => {
-    console.log(`🚀 Server is running at http://${HOST}:${PORT}`);
-    console.log(`🚀 Server is also accessible at http://localhost:${PORT}`);
-    console.log(`🔌 WebSocket server is running on the same port`);
+    console.log(`[INFO] Server is running at http://${HOST}:${PORT}`);
+    console.log(`[INFO] Server is also accessible at http://localhost:${PORT}`);
   });
 }).catch((error) => {
   console.error('❌ Failed to initialize server:', error);

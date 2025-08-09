@@ -162,7 +162,6 @@ export const runServiceTrpc = {
   onRunUpdate: publicProcedure
     .input(z.object({ runId: z.number() }))
     .subscription(({ input }) => {
-      console.log(`🔔 New subscription for run ${input.runId}`);
 
       return observable<{
         type: 'run_event' | 'output' | 'status' | 'error';
@@ -170,12 +169,10 @@ export const runServiceTrpc = {
         data: any;
         timestamp: string;
       }>(emit => {
-        console.log(`📡 Setting up observer for run ${input.runId}`);
 
         const unsubscribe = subscribeToRunEvents(
           input.runId,
           event => {
-            console.log(`📡 Run ${input.runId} event:`, event.eventType);
             
             // Determine the type of event and format the response
             let type: 'run_event' | 'output' | 'status' | 'error' = 'run_event';
@@ -198,7 +195,6 @@ export const runServiceTrpc = {
         );
 
         return () => {
-          console.log(`🔴 Cleaning up subscription for run ${input.runId}`);
           unsubscribe();
         };
       });

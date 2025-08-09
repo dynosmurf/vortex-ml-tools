@@ -4,16 +4,29 @@ import { TaskDetailsForm } from './TaskDetailsForm';
 import { InputsForm } from '../../shared/InputsForm';
 import { TaskScriptForm } from './TaskScriptForm';
 import { TaskRuns } from '../TaskRuns';
-import { TaskEditorActions } from './TaskEditorActions'
-import { TaskEditorTabs } from './TaskEditorTabs'
+import { TaskEditorActions } from './TaskEditorActions';
+import { TaskEditorTabs } from './TaskEditorTabs';
 import { VisualizationView } from './VisualizationView';
-import { Task, TaskTabType, InputDatasetDependency } from '../../../types/shared';
+import {
+  Task,
+  TaskTabType,
+  InputDatasetDependency,
+} from '../../../types/shared';
 
 // Re-export for components that import from here
-export type { Task, TaskTabType, InputDatasetDependency } from '../../../types/shared';
+export type {
+  Task,
+  TaskTabType,
+  InputDatasetDependency,
+} from '../../../types/shared';
 
 type SaveFn<T> = (id: number, data: T) => Promise<void>;
 
+/**
+ * AutosaveManager handles auto-saving of form data with debouncing.
+ * 
+ * TODO: this is kinda ugly but, it is better than useEffect + setTimeout
+ */
 export class AutosaveManager<T extends object> {
   private id: number;
   private lastSaved: T;
@@ -23,7 +36,6 @@ export class AutosaveManager<T extends object> {
   private readonly saveFn: SaveFn<T>;
 
   constructor(id: number, initial: T, saveFn: SaveFn<T>, debounceDelay = 1000) {
-    console.log('AutosaveManager initialized with id:', id, 'initial data:', initial);
     this.lastSaved = initial;
     this.saveFn = saveFn;
     this.debounceDelay = debounceDelay;
@@ -31,7 +43,6 @@ export class AutosaveManager<T extends object> {
   }
 
   update(id: number, data: T, onPending?: () => void) {
-    console.log('AutosaveManager.update called with id:', id, 'data:', data);
     if (id !== this.id) return;
     if (JSON.stringify(data) === JSON.stringify(this.lastSaved)) return;
 
@@ -39,7 +50,6 @@ export class AutosaveManager<T extends object> {
       onPending();
     }
 
-    console.log('AutosaveManager.update: setting pending data');
     this.pending = data;
     if (this.debounceTimer) clearTimeout(this.debounceTimer);
 
@@ -84,7 +94,7 @@ interface TaskEditorProps {
   onTabChange?: (tab: TaskTabType) => void;
 }
 
-const defaultScript = `import pandas as pd
+const defaultTaskScript = `import pandas as pd
 
 # Use task.inputs to access input datasets 
 print('task.inputs:', task.inputs)
@@ -104,13 +114,32 @@ dataset = DataframeDataset("sample-dataset", "Sample dataset created by task", d
 task.output(dataset)
 `;
 
-const initialFormData = {
-  name: '',
-  description: '',
-  script: defaultScript,
-  tags: [],
-  inputDatasets: [],
-  rerunAutomatically: false,
+const defaultVizScript = `import pandas as pd
+
+# Create sample data
+data = {
+    'id': [1, 2, 3, 4, 5],
+    'name': ['Alice', 'Bob', 'Charlie', 'Diana', 'Eve'],
+    'value': [10, 20, 30, 40, 50]
+}
+df = pd.DataFrame(data)
+
+add_df(df)
+`;
+
+const getDefaultScript = (type: 'task' | 'viz') => {
+  return type === 'task' ? defaultTaskScript : defaultVizScript;
+};
+
+const getInitialFormData = (type: 'task' | 'viz'): TaskFormData => {
+  return {
+    name: '',
+    description: '',
+    script: getDefaultScript(type),
+    tags: [],
+    inputDatasets: [],
+    rerunAutomatically: false,
+  };
 };
 
 const taskDataFromTask = (task: Task): TaskFormData => ({
@@ -135,11 +164,16 @@ const TaskEditor: React.FC<TaskEditorProps> = ({
   onCancel,
   onTabChange,
 }) => {
-  const [activeTab, setActiveTab] = useState<TaskTabType>(initialTab || 'details');
-  const [formData, setFormData] = useState<TaskFormData>(selectedTask ? taskDataFromTask(selectedTask) : initialFormData);
+  const [activeTab, setActiveTab] = useState<TaskTabType>(
+    initialTab || 'details'
+  );
+  const [formData, setFormData] = useState<TaskFormData>(
+    selectedTask ? taskDataFromTask(selectedTask) : getInitialFormData(taskType)
+  );
 
-  const [saveStatus, setSaveStatus] = useState<'idle' | 'pending' | 'saving' | 'saved' | 'error'>('idle');
-
+  const [saveStatus, setSaveStatus] = useState<
+    'idle' | 'pending' | 'saving' | 'saved' | 'error'
+  >('idle');
 
   const [tagInput, setTagInput] = useState('');
 
@@ -151,46 +185,50 @@ const TaskEditor: React.FC<TaskEditorProps> = ({
   }, [initialTab, activeTab]);
 
   // Handle tab changes and notify parent
-  const handleTabChange = useCallback((newTab: TaskTabType) => {
-    setActiveTab(newTab);
-    if (onTabChange) {
-      onTabChange(newTab);
-    }
-  }, [onTabChange]);
+  const handleTabChange = useCallback(
+    (newTab: TaskTabType) => {
+      setActiveTab(newTab);
+      if (onTabChange) {
+        onTabChange(newTab);
+      }
+    },
+    [onTabChange]
+  );
 
   // Auto-save state
 
+  const handleSave = useCallback(
+    async (id: number, dataToSave?: TaskFormData) => {
+      try {
+        if (!dataToSave) {
+          return;
+        }
 
-  const handleSave = useCallback(async (id: number, dataToSave?: TaskFormData) => {
-    console.log('Auto-saving task:', id, dataToSave);
-    try {
-      if (!dataToSave) {
-        return;
-      }
+        setSaveStatus('saving');
 
-      setSaveStatus('saving');
+        const result = await trpc.taskService.update.mutate({
+          id,
+          name: dataToSave.name,
+          description: dataToSave.description,
+          script: dataToSave.script,
+          tags: dataToSave.tags,
+          inputDatasets: dataToSave.inputDatasets,
+          rerunAutomatically: dataToSave.rerunAutomatically,
+        });
 
-      const result = await trpc.taskService.update.mutate({
-        id,
-        name: dataToSave.name,
-        description: dataToSave.description,
-        script: dataToSave.script,
-        tags: dataToSave.tags,
-        inputDatasets: dataToSave.inputDatasets,
-        rerunAutomatically: dataToSave.rerunAutomatically,
-      });
-
-      setSaveStatus('saved');
-      onTaskUpdate({ ...result, type: selectedTask?.type || 'task' } as Task);
+        setSaveStatus('saved');
+        onTaskUpdate({ ...result, type: selectedTask?.type || 'task' } as Task);
 
         // Update existing task
-    } catch (error) {
-      setSaveStatus('error');
-      console.error('Failed to auto-save task:', error);
-    }
-  }, [onTaskUpdate, selectedTask?.type]);
+      } catch (error) {
+        setSaveStatus('error');
+        console.error('Failed to auto-save task:', error);
+      }
+    },
+    [onTaskUpdate, selectedTask?.type]
+  );
 
-  const managerRef = useRef<AutosaveManager<TaskFormData>>(null)
+  const managerRef = useRef<AutosaveManager<TaskFormData>>(null);
 
   useEffect(() => {
     if (!selectedTask) {
@@ -198,59 +236,60 @@ const TaskEditor: React.FC<TaskEditorProps> = ({
     }
 
     // Initialize a new autosave manager if selectedTask changes
-    managerRef.current = new AutosaveManager(selectedTask.id, taskDataFromTask(selectedTask), handleSave)
-
+    managerRef.current = new AutosaveManager(
+      selectedTask.id,
+      taskDataFromTask(selectedTask),
+      handleSave
+    );
   }, [selectedTask, handleSave]);
 
   const id = selectedTask?.id;
   useEffect(() => {
     if (managerRef.current && id) {
       // Update the autosave manager with the current form data
-      managerRef.current.update(id, formData, () => { setSaveStatus('pending');});
+      managerRef.current.update(id, formData, () => {
+        setSaveStatus('pending');
+      });
     }
-  }, [formData, id])
-        
-  const handleCreate = useCallback(async (dataToSave?: TaskFormData) => {    
-    try {
-      if (!dataToSave) {
-        return;
-      }
+  }, [formData, id]);
 
-      setSaveStatus('saving');
-      // Create new task
-      const newTask = await trpc.taskService.create.mutate({
-        name: dataToSave.name,
-        type: taskType,
-        description: dataToSave.description,
-        script: dataToSave.script,
-        inputDatasets: dataToSave.inputDatasets,
-        rerunAutomatically: dataToSave.rerunAutomatically || false,
-        tags: dataToSave.tags || [],
-      });
-      // Refetch to get complete task data
-      const fullTask = await trpc.taskService.getById.query({
-        id: (newTask as { id: number }).id,
-      });
-      
-      if (fullTask) {
-        setSaveStatus('saved');
-        onTaskCreate({ ...fullTask, type: 'task' } as Task);
+  const handleCreate = useCallback(
+    async (dataToSave?: TaskFormData) => {
+      try {
+        if (!dataToSave) {
+          return;
+        }
+
+        setSaveStatus('saving');
+        // Create new task
+        const newTask = await trpc.taskService.create.mutate({
+          name: dataToSave.name,
+          type: taskType,
+          description: dataToSave.description,
+          script: dataToSave.script,
+          inputDatasets: dataToSave.inputDatasets,
+          rerunAutomatically: dataToSave.rerunAutomatically || false,
+          tags: dataToSave.tags || [],
+        });
+        // Refetch to get complete task data
+        const fullTask = await trpc.taskService.getById.query({
+          id: (newTask as { id: number }).id,
+        });
+
+        if (fullTask) {
+          setFormData(getInitialFormData(taskType));
+          onTaskCreate({ ...fullTask, type: 'task' } as Task);
+        }
+
+        // Reset form
+        setFormData(getInitialFormData(taskType));
+      } catch (error) {
+        console.error('Failed to create task:', error);
+        setSaveStatus('error');
       }
-      
-      // Reset form
-      setFormData({
-        name: '',
-        description: '',
-        script: defaultScript,
-        tags: [],
-        inputDatasets: [],
-        rerunAutomatically: false,
-      });
-    } catch (error) {
-      console.error('Failed to create task:', error);
-      setSaveStatus('error');
-    }
-  }, [onTaskCreate, taskType]);
+    },
+    [onTaskCreate, taskType]
+  );
 
   // Form change handlers
   const handleNameChange = (value: string) => {
@@ -297,7 +336,6 @@ const TaskEditor: React.FC<TaskEditorProps> = ({
     onCancel();
   };
 
-
   // Track the current runId for output subscription
   const [currentRunId, setCurrentRunId] = useState<number | null>(null);
 
@@ -306,9 +344,11 @@ const TaskEditor: React.FC<TaskEditorProps> = ({
     managerRef.current?.forceSaveNow();
     // Call the execute mutation and get the runId
     try {
-      const run = await trpc.taskService.execute.mutate({ id: selectedTask.id });
-      if (run && run.id) {
-        setCurrentRunId(run.id);
+      const result = await trpc.taskService.execute.mutate({
+        id: selectedTask.id,
+      });
+      if (result.runId) {
+        setCurrentRunId(result.runId);
       }
     } catch (err) {
       console.error('Failed to start execution:', err);
@@ -317,13 +357,16 @@ const TaskEditor: React.FC<TaskEditorProps> = ({
 
   const handleRefreshTask = useCallback(async () => {
     if (!selectedTask?.id) return;
-    
+
     try {
       const refreshedTask = await trpc.taskService.getById.query({
-        id: selectedTask.id
+        id: selectedTask.id,
       });
       if (refreshedTask && onTaskUpdate) {
-        onTaskUpdate({ ...refreshedTask, type: selectedTask?.type || 'task' } as Task);
+        onTaskUpdate({
+          ...refreshedTask,
+          type: selectedTask?.type || 'task',
+        } as Task);
       }
     } catch (error) {
       console.error('Failed to refresh task:', error);
@@ -333,15 +376,16 @@ const TaskEditor: React.FC<TaskEditorProps> = ({
   useEffect(() => {
     if (!selectedTask || !selectedTask.id) return;
     // Only subscribe if the task is currently executing and has a latest run
-    if (selectedTask.status !== 'executing' || !selectedTask.latestRun?.id) return;
+    if (selectedTask.status !== 'executing' || !selectedTask.latestRun?.id)
+      return;
 
     const sub = trpc.runService.onRunUpdate.subscribe(
       { runId: selectedTask.latestRun.id },
       {
         onData: () => {
-          handleRefreshTask()
+          handleRefreshTask();
         },
-        onError: (err) => {
+        onError: err => {
           console.error('Task execution subscription error:', err);
         },
       }
@@ -406,8 +450,13 @@ const TaskEditor: React.FC<TaskEditorProps> = ({
     };
 
     return (
-      <div className={`flex items-center gap-1 text-sm ${getStatusColor()}`} data-testid="script-saved-indicator">
-        <span className={saveStatus === 'saving' ? 'animate-spin' : ''}>{getStatusIcon()}</span>
+      <div
+        className={`flex items-center gap-1 text-sm ${getStatusColor()}`}
+        data-testid="script-saved-indicator"
+      >
+        <span className={saveStatus === 'saving' ? 'animate-spin' : ''}>
+          {getStatusIcon()}
+        </span>
         <span>{getStatusText()}</span>
       </div>
     );
@@ -452,17 +501,9 @@ const TaskEditor: React.FC<TaskEditorProps> = ({
           />
         );
       case 'runs':
-        return (
-          <TaskRuns 
-            task={selectedTask}
-          />
-        );
+        return <TaskRuns task={selectedTask} />;
       case 'view':
-        return (
-          <VisualizationView
-            visualization={selectedTask}
-          />
-        );
+        return <VisualizationView visualization={selectedTask} />;
       default:
         return <div>Unknown tab</div>;
     }
@@ -486,7 +527,10 @@ const TaskEditor: React.FC<TaskEditorProps> = ({
       <div className="px-6 py-4 border-gray-200">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-semibold text-gray-900" data-testid="task-name-display">
+            <h1
+              className="text-2xl font-semibold text-gray-900"
+              data-testid="task-name-display"
+            >
               {showCreateForm ? 'Create New Task' : selectedTask?.name}
             </h1>
             {selectedTask && (
@@ -532,7 +576,11 @@ const TaskEditor: React.FC<TaskEditorProps> = ({
         </div>
       </div>
 
-      <TaskEditorTabs activeTab={activeTab} onTabChange={handleTabChange} task={selectedTask} />
+      <TaskEditorTabs
+        activeTab={activeTab}
+        onTabChange={handleTabChange}
+        task={selectedTask}
+      />
 
       <div className="flex-1 overflow-hidden">{renderTabContent()}</div>
     </div>

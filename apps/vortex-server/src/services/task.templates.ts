@@ -1,5 +1,10 @@
 import { Task, InputDatasetDependency } from '../entities/task.entity';
 
+/**
+ * Define the header and footer that wrap user defined scripts 
+ * for tasks. 
+ */
+
 export function buildScriptHeader(
   task: Task,
   inputDatasets: InputDatasetDependency[],

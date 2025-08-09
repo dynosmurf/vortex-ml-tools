@@ -26,7 +26,6 @@ export interface RunOutputEventMap {
   "run.output.status": DomainEvent<StatusPayload>;
 }
 
-// Convenience class for the run service event emitter
 export class RunOutputEventEmitter extends TypedEventEmitter<RunOutputEventMap> {
 
   public async emitStdOutEvent(runId: number, line: string) {

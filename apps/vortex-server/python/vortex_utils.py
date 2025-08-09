@@ -4,6 +4,11 @@ Vortex ML Python Utilities
 
 This module provides utility classes and functions for Vortex ML task execution,
 including dataset handling, output management, and viz support.
+
+These are used in the injected header and footer of user scripts to integrate
+with the Vortex ML platform, allowing users to create and manage datasets.
+
+TODO: There is a lot of cruft here that needs attention
 """
 
 import sys

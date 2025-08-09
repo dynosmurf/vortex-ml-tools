@@ -78,7 +78,7 @@ export const TaskPage: React.FC = () => {
   useEffect(() => {
     const createSubscription = trpc.taskService.onTaskCreate.subscribe(undefined, {
       onData: (event) => {
-        console.log('Task created event received:', event);
+
         if (event.payload?.task) {
           const newTask = event.payload.task;
           setTasks(prev => {
@@ -92,7 +92,6 @@ export const TaskPage: React.FC = () => {
           // If this new task is a version bump from our currently selected task,
           // immediately switch to the new version for seamless transition
           if (selectedTask && newTask.name === selectedTask.name && newTask.version > selectedTask.version) {
-            console.log('New version created, switching to new task version seamlessly');
             setSelectedTask(newTask);
             // Navigate to update URL but without causing a reload since we already have the task
             const currentTab = tab || 'details';
@@ -114,7 +113,6 @@ export const TaskPage: React.FC = () => {
   useEffect(() => {
     const updateSubscription = trpc.taskService.onTaskUpdate.subscribe(undefined, {
       onData: (event) => {
-        console.log('Task updated event received:', event);
         if (event.payload?.task) {
           const updatedTask = event.payload.task;
           setTasks(prev => prev.map(t => t.id === updatedTask.id ? updatedTask : t));
@@ -139,7 +137,6 @@ export const TaskPage: React.FC = () => {
   useEffect(() => {
     const deleteSubscription = trpc.taskService.onTaskDelete.subscribe(undefined, {
       onData: (event) => {
-        console.log('Task deleted event received:', event);
         if (event.payload?.task) {
           const deletedTask = event.payload.task;
           setTasks(prev => prev.filter(t => t.id !== deletedTask.id));
@@ -204,7 +201,6 @@ export const TaskPage: React.FC = () => {
       
       await trpc.taskService.execute.mutate({ id: task.id });
       
-      console.log('🚀 Execution started successfully');
       
     } catch (error) {
       console.error('Failed to execute task:', error);

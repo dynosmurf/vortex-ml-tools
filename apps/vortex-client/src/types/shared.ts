@@ -55,6 +55,31 @@ export interface Task {
   updatedAt: Date;
 }
 
+export interface Dataset {
+  id: number;
+  name: string;
+  description: string;
+  tags: string[] | null;
+  status: 'completed' | 'error';
+  error: string | null;
+  metadata?: Record<string, unknown> | null;
+  schema?: Record<string, unknown> | null;
+  format?: string | null;
+  filePath?: string | null;
+  executionTime: number | null;
+  fileSize?: number | null;
+  sourceTaskId: number;
+  version: number;
+  previousDatasetId: number | null;
+  sourceTask?: {
+    id: number;
+    name: string;
+    version: number;
+  };
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 // For compatibility with visualization components, Task can be used as Visualization
 export type Visualization = Task;
 

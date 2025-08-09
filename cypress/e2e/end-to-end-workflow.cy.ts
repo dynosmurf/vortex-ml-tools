@@ -135,7 +135,6 @@ print(json.dumps(summary, indent=2))
       .should('contain', 'Engineering')
       .should('contain', 'Marketing')
     
-    cy.log('**✅ End-to-end workflow completed successfully!**')
   })
 
   it('should handle task execution errors gracefully', () => {
@@ -168,8 +167,6 @@ print(undefined_variable)
     cy.get('[data-testid="run-error"]', { timeout: 10000 })
       .should('be.visible')
       .should('contain', /error|NameError|undefined_variable/)
-    
-    cy.log('**✅ Error handling test completed**')
   })
 
   it('should preserve task data across page reloads', () => {
@@ -198,7 +195,5 @@ print(undefined_variable)
     cy.get('.monaco-editor', { timeout: 10000 })
       .should('be.visible')
       .should('contain', 'Hello from persistence test')
-    
-    cy.log('**✅ Data persistence test completed**')
   })
 })

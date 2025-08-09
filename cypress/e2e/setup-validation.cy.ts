@@ -17,8 +17,6 @@ describe('Cypress Setup Validation', () => {
     cy.contains('Tasks').should('be.visible')
     cy.contains('Datasets').should('be.visible')
     cy.contains('Visualizations').should('be.visible')
-    
-    cy.log('✅ Cypress setup is working correctly!')
   })
   
   it('should verify all test IDs are present', () => {
@@ -34,7 +32,5 @@ describe('Cypress Setup Validation', () => {
       cy.get(`[data-testid="${testId}"]`, { timeout: 5000 })
         .should('exist')
     })
-    
-    cy.log('✅ Required test IDs are present!')
   })
 })

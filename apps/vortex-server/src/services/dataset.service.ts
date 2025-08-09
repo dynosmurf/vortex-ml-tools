@@ -15,7 +15,7 @@ export class DatasetService {
     return this.dataSource.getRepository(Dataset);
   }
 
-  private async jonSourceTask(dataset: Dataset): Promise<void> {
+  private async joinSourceTask(dataset: Dataset): Promise<void> {
     if (!dataset.sourceTaskId) {
       return;
     }
@@ -35,17 +35,13 @@ export class DatasetService {
   }
 
   async findAll(): Promise<Dataset[]> {
-    console.log('[DatasetService] Finding all datasets');
 
     const datasets = await this.datasetRepository.find({
       order: { createdAt: 'DESC' },
     });
 
-    console.log('[DatasetService] Found datasets:', datasets.length);
-
-    // Load source tasks dynamically based on sourceType
     for (const dataset of datasets) {
-      await this.jonSourceTask(dataset);
+      await this.joinSourceTask(dataset);
     }
 
     return datasets;
@@ -53,35 +49,31 @@ export class DatasetService {
 
 
   async findById(id: number): Promise<Dataset | null> {
-    console.log(`[DatasetService] Finding dataset by id: ${id}`);
     const dataset = await this.datasetRepository.findOne({
       where: { id },
     });
 
     if (dataset) {
-      await this.jonSourceTask(dataset);
+      await this.joinSourceTask(dataset);
     }
 
     return dataset;
   }
 
   async findByTaskId(taskId: number): Promise<Dataset[]> {
-    console.log(`[DatasetService] Finding datasets by task id: ${taskId}`);
     const datasets = await this.datasetRepository.find({
       where: { sourceTaskId: taskId },
       order: { createdAt: 'DESC' },
     });
 
-    // Load source tasks dynamically
     for (const dataset of datasets) {
-      await this.jonSourceTask(dataset);
+      await this.joinSourceTask(dataset);
     }
 
     return datasets;
   }
 
   async delete(id: number): Promise<boolean> {
-    console.log(`[DatasetService] Deleting dataset ${id}`);
 
     const dataset = await this.findById(id);
     if (!dataset) {
@@ -92,7 +84,6 @@ export class DatasetService {
     if (dataset.filePath) {
       try {
         await fs.unlink(dataset.filePath);
-        console.log(`[DatasetService] Deleted file: ${dataset.filePath}`);
       } catch (error) {
         console.warn('Failed to delete dataset file:', error);
       }
@@ -103,9 +94,6 @@ export class DatasetService {
   }
 
   async getDatasetPreview(id: number, lines: number = 10): Promise<any> {
-    console.log(
-      `[DatasetService] Getting preview for dataset ${id}, lines: ${lines}`
-    );
 
     const dataset = await this.findById(id);
     if (!dataset) {

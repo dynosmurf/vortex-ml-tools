@@ -1,5 +1,5 @@
 import React from 'react';
-import { VisualizationEditorTabType, Task } from '../types.ts';
+import { VisualizationEditorTabType, Task } from '../../../types/shared';
 
 interface DatasetVisualizationTabsProps {
   activeTab: VisualizationEditorTabType;

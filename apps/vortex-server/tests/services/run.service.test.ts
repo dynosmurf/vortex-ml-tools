@@ -60,8 +60,6 @@ function createMockProcess() {
   mockProcess.stdout.emit = jest.fn(originalStdoutEmit);
   mockProcess.stderr.emit = jest.fn(originalStderrEmit);
 
-  // eslint-disable-next-line no-console
-  console.log('Mock process created:', mockProcess.pid);
 
   return mockProcess;
 }
@@ -400,12 +398,9 @@ describe('RunService Integration Tests', () => {
       // Check that the output file contains the expected result
       const fs = require('fs').promises;
 
-      // eslint-disable-next-line no-console
-      console.log("???", updatedRun)
       if (!updatedRun) throw new Error('Run not found after execution');
       const stdoutContent = await fs.readFile(updatedRun.stdoutPath, 'utf-8');
-      // eslint-disable-next-line no-console
-      console.log("STDOUT CONTENT:", stdoutContent);
+
       expect(stdoutContent).toContain('VORTEX_RESULT_START');
       expect(stdoutContent).toContain('test_dataset');
       // Check that the stderr file is empty (or does not exist)
@@ -413,8 +408,6 @@ describe('RunService Integration Tests', () => {
       try {
         stderrContent = await fs.readFile(updatedRun.stderrPath, 'utf-8');
       } catch (e) {
-        // eslint-disable-next-line no-console
-        console.log("Error reading stderr:", e);
         if (e.code !== 'ENOENT') throw e;
         stderrContent = '';
       }

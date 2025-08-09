@@ -14,14 +14,17 @@ export const PythonEditor: React.FC<PythonEditorProps> = ({
   onChange,
   disabled = false,
   height = "100%",
-  placeholder = "# Write your Python script here...",
+  placeholder = "",
 }) => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const handleEditorDidMount = (editor: any, monaco: Monaco) => {
+
+    console.log('Python editor mounted');
+
     // Configure Python-specific settings
     monaco.languages.typescript.typescriptDefaults.setDiagnosticsOptions({
       noSemanticValidation: true,
-      noSyntaxValidation: true
+      noSyntaxValidation: true, 
     });
 
     // Set up Python intellisense and autocompletion
@@ -45,11 +48,18 @@ export const PythonEditor: React.FC<PythonEditorProps> = ({
             range: range
           },
           {
-            label: 'RawDataset',
+            label: 'task.output',
+            kind: monaco.languages.CompletionItemKind.Property,
+            insertText: 'task.output(${1:dataframe})',
+            documentation: 'Provide dataframe output for this task',
+            range: range
+          },
+          {
+            label: 'DataframeDataset',
             kind: monaco.languages.CompletionItemKind.Class,
-            insertText: 'RawDataset(\\n    name="${1:Dataset Name}",\\n    description="${2:Dataset description}",\\n    data=${3:df}\\n)',
+            insertText: 'DataframeDataset(name="${1:Dataset Name}", description="${2:Dataset description}", data=${3:df})',
             insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-            documentation: 'Create a new raw dataset',
+            documentation: 'Create a new DataframeDataset',
             range: range
           },
           {
@@ -105,7 +115,8 @@ export const PythonEditor: React.FC<PythonEditorProps> = ({
         const hoverTexts: Record<string, string> = {
           'task': 'The main task object providing access to inputs and other task utilities',
           'inputs': 'List of input datasets available to this task',
-          'RawDataset': 'Class for creating new datasets with name, description, and data',
+          'output': 'Set the output for this task, typically a DataFrameDataset',
+          'DataframeDataset': 'Class for creating new datasets with name, description, and data',
         };
 
         const hoverText = hoverTexts[word.word];
@@ -128,7 +139,7 @@ export const PythonEditor: React.FC<PythonEditorProps> = ({
 
     // Configure editor options
     editor.updateOptions({
-      fontSize: 14,
+      fontSize: 12,
       lineHeight: 20,
       fontFamily: 'Menlo, Monaco, "Courier New", monospace',
       minimap: { enabled: false },
@@ -146,12 +157,6 @@ export const PythonEditor: React.FC<PythonEditorProps> = ({
       selectOnLineNumbers: true,
       matchBrackets: 'always',
       readOnly: disabled
-    });
-
-    // Add keyboard shortcuts
-    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
-      // Save command - could trigger parent save logic
-      console.log('Save triggered via Ctrl+S');
     });
 
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyF, () => {

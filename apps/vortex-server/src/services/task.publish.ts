@@ -3,7 +3,6 @@ import { publicProcedure } from '../utils/trpc';
 import { getTaskService } from './task.service';
 import { observable } from '@trpc/server/observable';
 
-// Import the run schema from run.publish
 const runSchema = z.object({
   id: z.number(),
   sourceType: z.enum(['task', 'viz']),
@@ -21,8 +20,6 @@ const runSchema = z.object({
   createdAt: z.date(),
   updatedAt: z.date(),
 });
-
-// tRPC procedures
 
 const datasetSchema = z.object({
   id: z.number(),
@@ -185,54 +182,6 @@ export const taskServiceTrpc = {
       await getTaskService().delete(input.id);
       return { success: true };
     }),
-
-    /*
-  createNewVersion: publicProcedure
-    .input(
-      z.object({
-        frozenTaskId: z.number(),
-        updates: z
-          .object({
-            name: z.string().optional(),
-            description: z.string().optional(),
-            script: z.string().optional(),
-            tags: z.array(z.string()).default([]),
-            inputDatasets: z
-              .array(
-                z.object({
-                  datasetId: z.number(),
-                  datasetName: z.string().optional(),
-                  version: z.number().optional(),
-                  requiredColumns: z
-                    .array(
-                      z.object({
-                        name: z.string(),
-                        type: z.enum(['string', 'number', 'boolean', 'date']),
-                        required: z.boolean(),
-                        description: z.string().optional(),
-                      })
-                    )
-                    .optional(),
-                })
-              )
-              .optional(),
-            rerunAutomatically: z.boolean().optional(),
-          })
-          .optional(),
-      })
-    )
-    .output(createUpdateResultSchema)
-    .mutation(async ({ input }) => {
-      const frozenTask = await getTaskService().findById(input.frozenTaskId);
-      if (!frozenTask) {
-        throw new Error('Frozen task not found');
-      }
-      if (frozenTask.status !== 'frozen') {
-        throw new Error('Can only create new version from frozen tasks');
-      }
-      return getTaskService().createNewVersion(frozenTask);
-    }),
-    */
 
   getVizHtml: publicProcedure
     .input(z.object({ id: z.number() }))

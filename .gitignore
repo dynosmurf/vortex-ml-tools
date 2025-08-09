@@ -152,3 +152,5 @@ vortex/visualizations/
 test-vortex/
 vortex/
 vortex-ml.conf.json
+
+.vscode/

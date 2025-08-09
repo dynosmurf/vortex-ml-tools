@@ -137,44 +137,6 @@ cp /Users/dynosmurf/Projects/vortex-ml/python-projects/test-ml-project/vortex-ml
 ./start-dev.sh /path/to/new-project/vortex-ml.conf.json
 ```
 
-## Benefits
-
-- ✅ **No Hardcoded Paths**: Python executable path is configurable
-- ✅ **Multiple Environments**: Easy switching between different Python environments
-- ✅ **Project Isolation**: Each project can have its own configuration
-- ✅ **Version Control Friendly**: Configuration files can be committed with projects
-- ✅ **Development Flexibility**: Easy testing with different Python setups
-
-## Troubleshooting
-
-### Configuration Not Found
-
-```
-❌ Failed to load configuration: Configuration file not found
-```
-
-**Solution**: Ensure the config file path is correct and the file exists.
-
-### Python Executable Not Found
-
-```
-❌ Python executable not found: /path/to/python
-```
-
-**Solution**: Verify the Python executable path in your configuration file.
-
-### Permission Errors
-
-```
-❌ Process error: spawn /path/to/python EACCES
-```
-
-**Solution**: Ensure the Python executable has proper permissions:
-
-```bash
-chmod +x /path/to/python
-```
-
 ## Example Configurations
 
 See the `python-projects/` directory for example configurations for different types of Python environments.
